@@ -47,7 +47,11 @@ const D3DTOP_MODULATE = 4;
 const D3DTOP_ADD = 7;
 
 const D3DTSS_COLOROP = 1;
+const D3DTSS_COLORARG1 = 2;
+const D3DTSS_COLORARG2 = 3;
 const D3DTSS_ALPHAOP = 4;
+const D3DTSS_ALPHAARG1 = 5;
+const D3DTSS_ALPHAARG2 = 6;
 const D3DTSS_TEXTURETRANSFORMFLAGS = 24;
 const D3DTSS_ADDRESSU = 13;
 const D3DTSS_ADDRESSV = 14;
@@ -114,7 +118,10 @@ uniform sampler2D uTex;
 uniform int uHasTexture;
 uniform int uColorOp;
 uniform int uAlphaOp;
-uniform int uUseDiffuse;
+uniform int uColorArg1;
+uniform int uColorArg2;
+uniform int uAlphaArg1;
+uniform int uAlphaArg2;
 uniform vec4 uTFactor;
 uniform int uAlphaTest;
 uniform float uAlphaRef;
@@ -122,22 +129,57 @@ uniform int uFlipV;
 
 out vec4 fragColor;
 
+vec4 getArg(int arg, vec4 tex, vec4 diffuse, vec4 tf) {
+    int sel = arg & 0xf;
+    vec4 v;
+    if (sel == 0) {
+        v = diffuse;
+    } else if (sel == 2) {
+        v = tex;
+    } else if (sel == 3) {
+        v = tf;
+    } else if (sel == 4) {
+        v = diffuse;
+    } else {
+        v = tex;
+    }
+    if ((arg & 0x10) != 0) v = vec4(1.0) - v;
+    if ((arg & 0x20) != 0) v = vec4(v.a);
+    return v;
+}
+
 void main() {
     vec2 uv = vUV;
     if (uFlipV == 1) uv.y = 1.0 - uv.y;
     vec4 tex = uHasTexture == 1 ? texture(uTex, uv) : vec4(1.0);
-    vec4 factor = uUseDiffuse == 1 ? vDiffuse : uTFactor;
 
+    vec4 c1 = getArg(uColorArg1, tex, vDiffuse, uTFactor);
+    vec4 c2 = getArg(uColorArg2, tex, vDiffuse, uTFactor);
     vec3 rgb;
-    if (uColorOp == 4) {
-        rgb = tex.rgb * factor.rgb;
+    if (uColorOp == 2) {
+        rgb = c1.rgb;
+    } else if (uColorOp == 3) {
+        rgb = c2.rgb;
     } else if (uColorOp == 7) {
-        rgb = min(tex.rgb + factor.rgb, vec3(1.0));
+        rgb = clamp(c1.rgb + c2.rgb, 0.0, 1.0);
     } else {
-        rgb = tex.rgb;
+        rgb = c1.rgb * c2.rgb;
     }
 
-    float a = uAlphaOp == 4 ? tex.a * factor.a : tex.a;
+    vec4 a1 = getArg(uAlphaArg1, tex, vDiffuse, uTFactor);
+    vec4 a2 = getArg(uAlphaArg2, tex, vDiffuse, uTFactor);
+    float a;
+    if (uAlphaOp == 1) {
+        a = 1.0;
+    } else if (uAlphaOp == 2) {
+        a = a1.a;
+    } else if (uAlphaOp == 3) {
+        a = a2.a;
+    } else if (uAlphaOp == 7) {
+        a = clamp(a1.a + a2.a, 0.0, 1.0);
+    } else {
+        a = a1.a * a2.a;
+    }
     if (uAlphaTest == 1 && a < uAlphaRef) discard;
     fragColor = vec4(rgb, a);
 }`;
@@ -283,7 +325,11 @@ export class Gfx {
     this.renderState.set(D3DRS_TEXTUREFACTOR, 0xffffffff);
 
     this.textureStageState.set(D3DTSS_COLOROP, D3DTOP_MODULATE);
+    this.textureStageState.set(D3DTSS_COLORARG1, 2); // D3DTA_TEXTURE
+    this.textureStageState.set(D3DTSS_COLORARG2, 1); // D3DTA_CURRENT
     this.textureStageState.set(D3DTSS_ALPHAOP, D3DTOP_MODULATE);
+    this.textureStageState.set(D3DTSS_ALPHAARG1, 2);
+    this.textureStageState.set(D3DTSS_ALPHAARG2, 1);
     this.textureStageState.set(D3DTSS_TEXTURETRANSFORMFLAGS, 0);
     this.textureStageState.set(D3DTSS_ADDRESSU, 1);
     this.textureStageState.set(D3DTSS_ADDRESSV, 1);
@@ -360,7 +406,10 @@ export class Gfx {
       hasTexture: u("uHasTexture"),
       colorOp: u("uColorOp"),
       alphaOp: u("uAlphaOp"),
-      useDiffuse: u("uUseDiffuse"),
+      colorArg1: u("uColorArg1"),
+      colorArg2: u("uColorArg2"),
+      alphaArg1: u("uAlphaArg1"),
+      alphaArg2: u("uAlphaArg2"),
       tFactor: u("uTFactor"),
       alphaTest: u("uAlphaTest"),
       alphaRef: u("uAlphaRef"),
@@ -756,7 +805,10 @@ export class Gfx {
     const alphaOp = this.textureStageState.get(D3DTSS_ALPHAOP) || D3DTOP_MODULATE;
     gl.uniform1i(u.colorOp, colorOp);
     gl.uniform1i(u.alphaOp, alphaOp);
-    gl.uniform1i(u.useDiffuse, hasDiffuse ? 1 : 0);
+    gl.uniform1i(u.colorArg1, this.textureStageState.get(D3DTSS_COLORARG1) ?? 2);
+    gl.uniform1i(u.colorArg2, this.textureStageState.get(D3DTSS_COLORARG2) ?? 1);
+    gl.uniform1i(u.alphaArg1, this.textureStageState.get(D3DTSS_ALPHAARG1) ?? 2);
+    gl.uniform1i(u.alphaArg2, this.textureStageState.get(D3DTSS_ALPHAARG2) ?? 1);
     const tf = colorToRGBA(rs.get(D3DRS_TEXTUREFACTOR) >>> 0);
     gl.uniform4f(u.tFactor, tf[0], tf[1], tf[2], tf[3]);
     gl.uniform1i(u.alphaTest, rs.get(D3DRS_ALPHATESTENABLE) ? 1 : 0);
