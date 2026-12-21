@@ -1,0 +1,19 @@
+/target/
+/web/pkg/
+_Cargo.lock.bak
+Cargo.lock
+*.log
+bundle.rs
+__pycache__/
+*.pyc
+
+# Game data is copyrighted and must never be committed.
+/web/gamedata/*
+!/web/gamedata/README.md
+!/web/gamedata/manifest.json
+
+# Editor / OS noise
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
