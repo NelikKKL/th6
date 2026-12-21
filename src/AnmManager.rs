@@ -1128,16 +1128,20 @@ impl AnmManager {
     pub unsafe fn DrawSprite(&mut self, vm: *mut AnmVm, roundVertices: BOOL) -> ZunResult {
         const ZERO_POINT_FIVE: f32 = 0.5;
         if roundVertices != 0 {
-            // x87 `frndint; fsub 0.5` from the inline assembly.
-            g_PrimitivesToDrawVertexBuf[2].position.x = g_PrimitivesToDrawVertexBuf[0].position.x.round() - ZERO_POINT_FIVE;
-            g_PrimitivesToDrawVertexBuf[3].position.x = g_PrimitivesToDrawVertexBuf[1].position.x.round() - ZERO_POINT_FIVE;
-            g_PrimitivesToDrawVertexBuf[0].position.x = g_PrimitivesToDrawVertexBuf[2].position.x;
-            g_PrimitivesToDrawVertexBuf[1].position.x = g_PrimitivesToDrawVertexBuf[3].position.x;
-
-            g_PrimitivesToDrawVertexBuf[2].position.y = g_PrimitivesToDrawVertexBuf[0].position.y.round() - ZERO_POINT_FIVE;
-            g_PrimitivesToDrawVertexBuf[3].position.y = g_PrimitivesToDrawVertexBuf[2].position.y;
-            g_PrimitivesToDrawVertexBuf[0].position.y = g_PrimitivesToDrawVertexBuf[2].position.y;
-            g_PrimitivesToDrawVertexBuf[1].position.y = g_PrimitivesToDrawVertexBuf[2].position.y;
+            // x87 `frndint; fsub 0.5` from the inline assembly: top vertices
+            // (0/1) share one Y, bottom vertices (2/3) share the other.
+            let x0 = g_PrimitivesToDrawVertexBuf[0].position.x.round() - ZERO_POINT_FIVE;
+            let x1 = g_PrimitivesToDrawVertexBuf[1].position.x.round() - ZERO_POINT_FIVE;
+            let y0 = g_PrimitivesToDrawVertexBuf[0].position.y.round() - ZERO_POINT_FIVE;
+            let y2 = g_PrimitivesToDrawVertexBuf[2].position.y.round() - ZERO_POINT_FIVE;
+            g_PrimitivesToDrawVertexBuf[0].position.x = x0;
+            g_PrimitivesToDrawVertexBuf[2].position.x = x0;
+            g_PrimitivesToDrawVertexBuf[1].position.x = x1;
+            g_PrimitivesToDrawVertexBuf[3].position.x = x1;
+            g_PrimitivesToDrawVertexBuf[0].position.y = y0;
+            g_PrimitivesToDrawVertexBuf[1].position.y = y0;
+            g_PrimitivesToDrawVertexBuf[2].position.y = y2;
+            g_PrimitivesToDrawVertexBuf[3].position.y = y2;
         }
         g_PrimitivesToDrawVertexBuf[0].position.z = (*vm).pos.z;
         g_PrimitivesToDrawVertexBuf[1].position.z = (*vm).pos.z;

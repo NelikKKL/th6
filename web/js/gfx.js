@@ -254,7 +254,8 @@ function sniffMime(bytes) {
 function imageSize(bytes) {
   try {
     if (bytes[0] === 0x89 && bytes[1] === 0x50) {
-      const dv = new DataView(bytes.buffer, bytes.byteOffset + 8, 8);
+      // PNG: 8-byte signature, 4-byte chunk length, "IHDR", width, height.
+      const dv = new DataView(bytes.buffer, bytes.byteOffset + 16, 8);
       return { w: dv.getUint32(0), h: dv.getUint32(4) };
     }
     if (bytes[0] === 0xff && bytes[1] === 0xd8) {
@@ -500,6 +501,11 @@ export class Gfx {
       this._uploadBitmap(rec, bitmap, colorKey);
       rec.ready = true;
       this._flushPending(rec);
+      if (rec.pendingAlpha) {
+        const pa = rec.pendingAlpha;
+        rec.pendingAlpha = null;
+        this._applyAlpha(rec, pa.bitmap, pa.colorKey);
+      }
     }).catch(() => {
       if (rec.released) return;
       rec.ready = true;
@@ -534,6 +540,7 @@ export class Gfx {
     gl.bindTexture(gl.TEXTURE_2D, rec.tex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+    rec.baseCanvas = canvas;
     rec.width = w;
     rec.height = h;
     if (bitmap.close) bitmap.close();
@@ -549,44 +556,57 @@ export class Gfx {
         if (bitmap.close) bitmap.close();
         return;
       }
-      const w = rec.width;
-      const h = rec.height;
-      const srcCanvas = document.createElement("canvas");
-      srcCanvas.width = bitmap.width;
-      srcCanvas.height = bitmap.height;
-      const sctx = srcCanvas.getContext("2d", { willReadFrequently: true });
-      sctx.drawImage(bitmap, 0, 0);
-      const src = sctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
-
-      // Read the destination texture back through a temporary framebuffer.
-      const gl = this.gl;
-      const fbo = gl.createFramebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, rec.tex, 0);
-      const dst = new Uint8Array(w * h * 4);
-      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, dst);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.deleteFramebuffer(fbo);
-
-      const kr = (colorKey >>> 16) & 0xff;
-      const kg = (colorKey >>> 8) & 0xff;
-      const kb = colorKey & 0xff;
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-          const si = ((bitmap.height - 1 - y) * bitmap.width + x) * 4; // flip: GL row 0 is bottom
-          if (si < 0 || si + 3 >= src.length) continue;
-          if (src[si] === kr && src[si + 1] === kg && src[si + 2] === kb) continue;
-          // Original copies the source's blue channel into the alpha channel.
-          dst[(y * w + x) * 4 + 3] = src[si + 2];
-        }
+      if (!rec.baseCanvas) {
+        // The base image is still decoding; apply the alpha once it is uploaded.
+        rec.pendingAlpha = { bitmap, colorKey };
+        return;
       }
-      gl.bindTexture(gl.TEXTURE_2D, rec.tex);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, dst);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-      if (bitmap.close) bitmap.close();
+      this._applyAlpha(rec, bitmap, colorKey);
     }).catch(() => {});
     return 0;
+  }
+
+  _applyAlpha(rec, bitmap, colorKey) {
+    if (rec.released) {
+      if (bitmap.close) bitmap.close();
+      return;
+    }
+    const base = rec.baseCanvas;
+    if (!base) {
+      if (bitmap.close) bitmap.close();
+      return;
+    }
+    const w = base.width;
+    const h = base.height;
+    const bctx = base.getContext("2d", { willReadFrequently: true });
+    const img = bctx.getImageData(0, 0, w, h);
+    const dst = img.data;
+
+    const srcCanvas = document.createElement("canvas");
+    srcCanvas.width = bitmap.width;
+    srcCanvas.height = bitmap.height;
+    const sctx = srcCanvas.getContext("2d", { willReadFrequently: true });
+    sctx.drawImage(bitmap, 0, 0);
+    const src = sctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const si = (y * bitmap.width + x) * 4;
+        if (si < 0 || si + 3 >= src.length) continue;
+        // Original copies the source's blue channel into the alpha channel for
+        // every pixel (no color-key skip in LoadTextureAlphaChannel).
+        dst[(y * w + x) * 4 + 3] = src[si + 2];
+      }
+    }
+    bctx.putImageData(img, 0, 0);
+
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, rec.tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, base);
+    rec.width = w;
+    rec.height = h;
+    if (bitmap.close) bitmap.close();
   }
 
   createSurface(w, h, _format, isRT) {
