@@ -2,6 +2,9 @@
 name = "th06_web"
 version = "0.1.0"
 edition = "2021"
+# `src/main.rs` is the port of main.cpp and is compiled as `mod main` inside the
+# library; it is not a separate binary target.
+autobins = false
 description = "Web (WebAssembly) port of Touhou Koumakyou ~ the Embodiment of Scarlet Devil (based on the th06 C++ decompilation)"
 publish = false
 
