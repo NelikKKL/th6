@@ -17,11 +17,22 @@ function normalize(path) {
 }
 
 function stripRoot(path) {
-  // "MyTouhouFolder/in.dat" -> "in.dat"
+  // "MyTouhouFolder/KOUMAKYO_IN.dat" -> "KOUMAKYO_IN.dat"
   const norm = path.replace(/\\/g, "/").replace(/^\.?\//, "");
   const slash = norm.indexOf("/");
   return slash >= 0 ? norm.slice(slash + 1) : norm;
 }
+
+// The build uses the English file names (TH_EN in i18n.rs). Accept a Japanese
+// installation's 紅魔郷*.dat names as aliases (keys are lower-cased).
+const JP_DAT_ALIASES = {
+  "koumakyo_in.dat": "紅魔郷in.dat",
+  "koumakyo_md.dat": "紅魔郷md.dat",
+  "koumakyo_st.dat": "紅魔郷st.dat",
+  "koumakyo_tl.dat": "紅魔郷tl.dat",
+  "koumakyo_cm.dat": "紅魔郷cm.dat",
+  "koumakyo_ed.dat": "紅魔郷ed.dat",
+};
 
 export class VirtualFS {
   constructor() {
@@ -82,16 +93,29 @@ export class VirtualFS {
   }
 
   has(path) {
-    return this.files.has(normalize(path));
+    return this._resolve(normalize(path)) !== null;
   }
 
   read(path) {
-    return this.files.get(normalize(path)) || null;
+    const key = this._resolve(normalize(path));
+    return key === null ? null : this.files.get(key);
   }
 
   /** True if a plausible game data set is present. */
   hasGameData() {
-    return this.has("in.dat") || this.has("md.dat") || this.has("th06.dat");
+    return this.has("KOUMAKYO_IN.dat") && this.has("KOUMAKYO_MD.dat");
+  }
+
+  /**
+   * Resolve a normalized path to a stored key. The port is built with the
+   * English data file names (`KOUMAKYO_*.dat`), but a Japanese installation
+   * uses `紅魔郷*.dat`; accept those as aliases.
+   */
+  _resolve(key) {
+    if (this.files.has(key)) return key;
+    const alias = JP_DAT_ALIASES[key];
+    if (alias && this.files.has(alias)) return alias;
+    return null;
   }
 
   list() {
@@ -128,7 +152,7 @@ export class VirtualFS {
   }
 
   exists(path) {
-    return this.files.has(normalize(path));
+    return this._resolve(normalize(path)) !== null;
   }
 
   write(path, bytes) {

@@ -1,13 +1,25 @@
 {
   "game": "Touhou Koumakyou ~ the Embodiment of Scarlet Devil",
   "version": "1.02h",
-  "required": ["in.dat", "md.dat"],
+  "language": "TH_EN (data files KOUMAKYO_*.dat; Japanese 紅魔郷*.dat also accepted as aliases)",
+  "required": [
+    "KOUMAKYO_IN.dat",
+    "KOUMAKYO_MD.dat",
+    "KOUMAKYO_ST.dat",
+    "KOUMAKYO_TL.dat",
+    "KOUMAKYO_CM.dat",
+    "KOUMAKYO_ED.dat"
+  ],
   "optional": [
-    "st01.dat", "st02.dat", "st03.dat", "st04.dat", "st05.dat", "st06.dat", "st07.dat",
     "bgm/th06_01.wav", "bgm/th06_02.wav", "bgm/th06_03.wav", "bgm/th06_04.wav",
     "bgm/th06_05.wav", "bgm/th06_06.wav", "bgm/th06_07.wav", "bgm/th06_08.wav",
     "bgm/th06_09.wav", "bgm/th06_10.wav", "bgm/th06_11.wav", "bgm/th06_12.wav",
     "bgm/th06_13.wav", "bgm/th06_14.wav", "bgm/th06_15.wav", "bgm/th06_16.wav",
-    "bgm/th06_17.wav"
+    "bgm/th06_17.wav",
+    "bgm/th06_01.pos", "bgm/th06_02.pos", "bgm/th06_03.pos", "bgm/th06_04.pos",
+    "bgm/th06_05.pos", "bgm/th06_06.pos", "bgm/th06_07.pos", "bgm/th06_08.pos",
+    "bgm/th06_09.pos", "bgm/th06_10.pos", "bgm/th06_11.pos", "bgm/th06_12.pos",
+    "bgm/th06_13.pos", "bgm/th06_14.pos", "bgm/th06_15.pos", "bgm/th06_16.pos",
+    "bgm/th06_17.pos"
   ]
 }

@@ -241,9 +241,10 @@ SetupVertexBuffer, ReleaseVertexBuffer, Clear*}`.
 1. Скачать `web/` (или артефакт CI) и открыть через любой статический сервер
    (например `python -m http.server` в корне `th06-web/web`) — из-за
    ES-модулей `file://` не подходит.
-2. В браузере указать папку с данными игры (`th06.dat`-совместимые файлы:
-   `in.dat`, `md.dat`, `st*.dat`, `bgm/` и т.д.) — они читаются через
-   File System Access API / `<input type=file webkitdirectory>`.
+2. В браузере указать корневую папку с данными игры (`KOUMAKYO_IN.dat`,
+   `KOUMAKYO_MD.dat`, `KOUMAKYO_ST.dat`, `KOUMAKYO_TL.dat`, `KOUMAKYO_CM.dat`,
+   `KOUMAKYO_ED.dat`, `bgm/th06_*.wav`; японские `紅魔郷*.dat` принимаются как
+   алиасы) — они читаются через `<input type=file webkitdirectory>`.
 3. Данные не загружаются на сервер: всё выполняется локально.
 
 ## 8. Протокол субагентов

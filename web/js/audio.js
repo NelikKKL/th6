@@ -145,7 +145,11 @@ export class AudioEngine {
 
   /** host::music_play(path) */
   musicPlay(path) {
-    const bytes = this.fs.read(path);
+    let bytes = this.fs.read(path);
+    if (!bytes && /\.mid$/i.test(path)) {
+      // No MIDI synthesizer: fall back to a same-named WAV when present.
+      bytes = this.fs.read(path.replace(/\.mid$/i, ".wav"));
+    }
     if (!bytes) return 0;
     const id = this.wavLoad(bytes);
     // The original MIDI path is emulated by playing a same-named WAV when it

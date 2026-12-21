@@ -124,7 +124,11 @@ input.addEventListener("change", async () => {
     return;
   }
   if (!host.fs.hasGameData()) {
-    setStatus("В выбранной папке не найден in.dat / md.dat. Выберите корень игры.", "bad");
+    setStatus(
+      "Не найдены KOUMAKYO_IN.dat и KOUMAKYO_MD.dat (или 紅魔郷IN.dat / 紅魔郷MD.dat). " +
+        "Выберите корневую папку игры, где лежат эти файлы.",
+      "bad"
+    );
     return;
   }
   setStatus(`Файлов загружено: ${host.fs.list().length}. Запуск…`, "ok");
