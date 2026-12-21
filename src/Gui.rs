@@ -158,12 +158,16 @@ impl Gui {
             COLOR_RGB(COLOR_BLACK),
             bombName,
         );
-        self.bombNameBarLength = bombName.len() as f32 * DEFAULT_ANM_FONT_SIZE as f32 / 2.0 + 16.0;
+        self.bombNameBarLength =
+            crate::sjis::text_units(bombName) as f32 * DEFAULT_ANM_FONT_SIZE as f32 / 2.0 + 16.0;
         g_Supervisor.forceRedrawFrames = 3;
         g_SoundPlayer.PlaySoundId(SOUND_SPELLCARD);
     }
 
     pub unsafe fn ShowSpellcard(&mut self, spellcardSprite: i32, spellcardName: &str) {
+        // The ECL string is raw Shift-JIS bytes; convert to UTF-8 for the host.
+        let spellcardName = crate::sjis::decode(spellcardName.as_bytes());
+        let spellcardName = spellcardName.as_str();
         (*g_AnmManager).SetScript(
             &mut (*self.r#impl).enemySpellcardPortrait,
             ANM_SCRIPT_FACE_ENEMY_SPELLCARD_PORTRAIT,
@@ -179,7 +183,8 @@ impl Gui {
             COLOR_RGB(COLOR_BLACK),
             spellcardName,
         );
-        self.spellcardNameBarLength = spellcardName.len() as f32 * DEFAULT_ANM_FONT_SIZE as f32 / 2.0 + 16.0;
+        self.spellcardNameBarLength =
+            crate::sjis::text_units(spellcardName) as f32 * DEFAULT_ANM_FONT_SIZE as f32 / 2.0 + 16.0;
         g_SoundPlayer.PlaySoundId(SOUND_SPELLCARD);
     }
 
@@ -445,7 +450,7 @@ impl Gui {
         (*g_AnmManager).SetScript(&mut (*self.r#impl).stageNameSprite, ANM_SCRIPT_TEXT_STAGE_NAME);
         (*g_AnmManager).SetScript(&mut (*self.r#impl).songNameSprite, ANM_SCRIPT_TEXT_SONG_NAME);
         let stdFile = crate::Stage::g_Stage.stdFile;
-        let stageName = cstr_slice(&(*stdFile).stageName).to_string();
+        let stageName = crate::sjis::decode(&(*stdFile).stageName);
         (*g_AnmManager).DrawTextToTextureCenter(
             &mut (*self.r#impl).stageNameSprite,
             COLOR_RGB(COLOR_LIGHTCYAN),
@@ -454,7 +459,7 @@ impl Gui {
         );
         (*self.r#impl).songNameSprite.fontWidth = (DEFAULT_ANM_FONT_SIZE + 1) as u8;
         (*self.r#impl).songNameSprite.fontHeight = (DEFAULT_ANM_FONT_SIZE + 1) as u8;
-        let songName = cstr_slice(&(*stdFile).songNames[0]).to_string();
+        let songName = crate::sjis::decode(&(*stdFile).songNames[0]);
         let songText = crate::th_fmt!(TH_SONG_NAME, songName);
         (*g_AnmManager).DrawTextToTextureRight(
             &mut (*self.r#impl).songNameSprite,
@@ -1096,13 +1101,13 @@ unsafe fn arg_byte(args: *const u8, num: usize) -> u8 {
 }
 
 #[inline]
-unsafe fn arg_string<'a>(args: *const u8, offset: usize) -> &'a str {
+unsafe fn arg_string(args: *const u8, offset: usize) -> String {
     let p = args.add(offset);
     let mut len = 0usize;
     while *p.add(len) != 0 {
         len += 1;
     }
-    core::str::from_utf8_unchecked(core::slice::from_raw_parts(p, len))
+    crate::sjis::decode(core::slice::from_raw_parts(p, len))
 }
 
 impl GuiImpl {
@@ -1199,7 +1204,7 @@ impl GuiImpl {
                         &mut self.msg.dialogueLines[p1],
                         self.msg.textColors[p0],
                         self.msg.textShadowColors[p0],
-                        arg_string(args, 4),
+                        &arg_string(args, 4),
                     );
                     self.msg.framesElapsedDuringPause = 0;
                 }
@@ -1233,7 +1238,7 @@ impl GuiImpl {
                     self.songNameSprite.fontHeight = (DEFAULT_ANM_FONT_SIZE + 1) as u8;
                     let songIdx = arg_i32(args, 0) as usize;
                     let stdFile = crate::Stage::g_Stage.stdFile;
-                    let songName = cstr_slice(&(*stdFile).songNames[songIdx]).to_string();
+                    let songName = crate::sjis::decode(&(*stdFile).songNames[songIdx]);
                     let songText = crate::th_fmt!(TH_SONG_NAME, songName);
                     (*g_AnmManager).DrawTextToTextureRight(
                         &mut self.songNameSprite,
@@ -1257,7 +1262,7 @@ impl GuiImpl {
                         &mut self.msg.introLines[p1],
                         self.msg.textColors[p0],
                         self.msg.textShadowColors[p0],
-                        arg_string(args, 4),
+                        &arg_string(args, 4),
                     );
                     self.msg.framesElapsedDuringPause = 0;
                 }

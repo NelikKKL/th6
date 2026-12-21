@@ -1072,7 +1072,7 @@ export class Gfx {
     return 0;
   }
 
-  textRenderToTexture(tex, x, y, _spriteW, _spriteH, fontH, fontW, textColor, shadowColor, ptr, len) {
+  textRenderToTexture(tex, x, y, spriteW, _spriteH, fontH, fontW, textColor, shadowColor, ptr, len) {
     const rec = this.textures.get(tex) || this.surfaces.get(tex);
     if (!rec) return;
     const gl = this.gl;
@@ -1086,19 +1086,49 @@ export class Gfx {
     }
     const canvas = rec.textCanvas;
     const ctx = rec.textCtx;
-    const text = new TextDecoder("shift_jis").decode(this._u8(ptr, len));
-    const size = Math.max(8, Math.min(fontH || 15, 128));
-    ctx.font = `${size}px "${"MS Gothic"}", "MS PGothic", "Noto Sans CJK JP", sans-serif`;
-    ctx.textBaseline = "top";
-    const shadowCss = colorToCss(shadowColor >>> 0);
-    const mainCss = colorToCss(textColor >>> 0);
-    if ((shadowColor >>> 24) !== 0 && shadowColor >>> 0 !== 0xffffffff) {
-      ctx.fillStyle = shadowCss;
-      ctx.fillText(text, x + 1, y + 1);
-      ctx.fillText(text, x + 2, y + 1);
+    // Rust converts game strings from Shift-JIS to UTF-8 before this call.
+    const text = new TextDecoder("utf-8").decode(this._u8(ptr, len));
+    const fh = Math.max(8, Math.min(fontH || 15, 128));
+    const sw = Math.max(1, Math.min(spriteW || w, w));
+    const rowH = 16;
+    // GDI's SetTextColor ignores the alpha byte (COLORREF is 0x00BBGGRR) and
+    // TextHelper::InvertAlpha makes the rendered glyphs opaque.
+    const gdiCss = (c) => {
+      const v = c >>> 0;
+      return `rgb(${v & 0xff},${(v >>> 8) & 0xff},${(v >>> 16) & 0xff})`;
+    };
+    // Render at 2x (the original creates a 2x-height GDI font and halves the
+    // bitmap when copying to the texture) into a scratch row, then downscale.
+    const tmpW = sw * 2;
+    const tmpH = rowH * 2;
+    if (!rec.textTmp || rec.textTmp.width !== tmpW || rec.textTmp.height !== tmpH) {
+      rec.textTmp = document.createElement("canvas");
+      rec.textTmp.width = tmpW;
+      rec.textTmp.height = tmpH;
+      rec.textTmpCtx = rec.textTmp.getContext("2d");
     }
-    ctx.fillStyle = mainCss;
-    ctx.fillText(text, x, y);
+    const tctx = rec.textTmpCtx;
+    tctx.clearRect(0, 0, tmpW, tmpH);
+    tctx.font = `bold ${fh * 2}px "MS Gothic", "MS PGothic", "Noto Sans CJK JP", sans-serif`;
+    tctx.textBaseline = "top";
+    const sx = x * 2;
+    if ((shadowColor >>> 0) !== 0xffffffff) {
+      tctx.fillStyle = gdiCss(shadowColor);
+      tctx.fillText(text, sx + 3, 2);
+    }
+    tctx.fillStyle = gdiCss(textColor);
+    tctx.fillText(text, sx, 0);
+    const srcW = Math.max(1, tmpW - 2);
+    const srcH = Math.max(1, Math.min(fh * 2 - 2, tmpH));
+    const dy = Math.max(0, y);
+    const dh = Math.min(rowH, h - dy);
+    if (dh > 0) {
+      // Replace the whole row like the original buffer copy (no ghosting when
+      // a dialogue line or music-room comment is redrawn).
+      ctx.clearRect(0, dy, sw, dh);
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(rec.textTmp, 0, 0, srcW, srcH, 0, dy, sw, dh);
+    }
     gl.bindTexture(gl.TEXTURE_2D, rec.tex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, canvas);

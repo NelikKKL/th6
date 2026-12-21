@@ -1948,7 +1948,7 @@ impl AnmManager {
             shadowColor,
             " ",
         );
-        let textSize = text.len() as f32 * (fontWidth + 1) as f32;
+        let textSize = crate::sjis::text_units(text) as f32 * (fontWidth + 1) as f32;
         let secondPartStartX = (*(*vm).sprite).bounds.left
             + (*(*vm).sprite).textureWidth
             - textSize / 2.0;
@@ -1992,7 +1992,7 @@ impl AnmManager {
             shadowColor,
             " ",
         );
-        let textSize = text.len() as f32 * (fontWidth + 1) as f32;
+        let textSize = crate::sjis::text_units(text) as f32 * (fontWidth + 1) as f32;
         let secondPartStartX = (*(*vm).sprite).bounds.left + (*(*vm).sprite).textureWidth / 2.0
             - textSize / 4.0;
         self.DrawTextToTexture(

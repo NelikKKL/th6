@@ -1838,12 +1838,12 @@ pub unsafe extern "C" fn ResultScreen_OnUpdate(arg: *mut c_void) -> ChainCallbac
                                 TH_UNKNOWN_SPELLCARD,
                             );
                         } else {
-                            let name = cstr_to_str(g_GameManager.catk[i as usize].name.as_ptr());
+                            let name = crate::sjis::decode(&g_GameManager.catk[i as usize].name);
                             (*g_AnmManager).DrawTextToTextureLeft(
                                 vm,
                                 COLOR_RGB(COLOR_WHITE),
                                 COLOR_RGB(COLOR_BLACK),
-                                name,
+                                &name,
                             );
                         }
                     }

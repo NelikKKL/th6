@@ -78,7 +78,7 @@ fn cstr_u8<'a>(arr: &'a [u8]) -> &'a str {
 
 fn cstr_u8_lossy(arr: &[u8]) -> String {
     let len = cstr_len(arr);
-    String::from_utf8_lossy(&arr[..len]).into_owned()
+    crate::sjis::decode(&arr[..len])
 }
 
 // ---------------------------------------------------------------------------

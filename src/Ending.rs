@@ -465,7 +465,7 @@ impl Ending {
                             vm,
                             self.textColor,
                             COLOR_END_TEXT_SHADOW,
-                            cstr_to_str(textBuffer.as_ptr()),
+                            &crate::sjis::decode(&textBuffer),
                         );
                     }
                     // Skip to start of next line
@@ -507,7 +507,7 @@ impl Ending {
                             vm,
                             self.textColor,
                             COLOR_END_TEXT_SHADOW,
-                            cstr_to_str(textBuffer.as_ptr()),
+                            &crate::sjis::decode(&textBuffer),
                         );
                         if firstLineDisplayed != 0 {
                             break 'parse;

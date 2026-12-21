@@ -83,6 +83,8 @@ pub mod Supervisor;
 pub mod AnmManager;
 #[path = "TextHelper.rs"]
 pub mod TextHelper;
+#[path = "sjis.rs"]
+pub mod sjis;
 
 // ---------------------------------------------------------------------------
 // Gameplay / UI modules (ported by sub-agents)
@@ -167,6 +169,50 @@ mod wasm_api {
 
     /// Frame time in seconds measured by the host (`performance.now()` delta).
     /// The Rust side uses the host clock (`host::time_ms`) for original pacing.
+    // TEMPORARY debug helpers (removed before the final build).
+    #[wasm_bindgen]
+    pub fn debug_msg(id: i32) {
+        unsafe {
+            crate::Gui::g_Gui.MsgRead(id);
+        }
+    }
+
+    #[wasm_bindgen]
+    pub fn debug_state() -> String {
+        unsafe {
+            let imp = crate::Gui::g_Gui.r#impl;
+            let gui = &crate::Gui::g_Gui;
+            format!(
+                "msg={} stage={} char={} diff={} shot={} power={} lives={} bombs={} deaths={} timeline={} boss={} bossState={} bossPresent={} score={} livesGui={}",
+                (*imp).msg.currentMsgId,
+                crate::GameManager::g_GameManager.currentStage,
+                crate::GameManager::g_GameManager.character,
+                crate::GameManager::g_GameManager.difficulty,
+                crate::GameManager::g_GameManager.shotType,
+                crate::GameManager::g_GameManager.currentPower,
+                crate::GameManager::g_GameManager.livesRemaining,
+                crate::GameManager::g_GameManager.bombsRemaining,
+                crate::GameManager::g_GameManager.deaths,
+                crate::EnemyManager::g_EnemyManager.timelineTime.current,
+                gui.bossLifeCount,
+                (*imp).bossHealthBarState,
+                gui.bossPresent,
+                crate::GameManager::g_GameManager.score,
+                crate::GameManager::g_GameManager.guiScore,
+            )
+        }
+    }
+
+    #[wasm_bindgen]
+    pub fn debug_kill_timeline() {
+        unsafe {
+            let t = &mut crate::EnemyManager::g_EnemyManager.timelineTime;
+            t.current = 5270;
+            t.previous = 5269;
+            t.subFrame = 0.0;
+        }
+    }
+
     #[wasm_bindgen]
     pub fn main_request_redraw() {
         unsafe {
