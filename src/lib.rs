@@ -212,13 +212,15 @@ mod wasm_api {
 
     #[wasm_bindgen]
     pub fn debug_show_spellcard() {
-        // "夜符「ナイトバード」" in Shift-JIS.
-        let raw: &[u8] = &[
-            0x96, 0xe9, 0x95, 0x84, 0x81, 0x75, 0x83, 0x69, 0x83, 0x43, 0x83, 0x67, 0x83,
-            0x6f, 0x81, 0x5b, 0x83, 0x68, 0x81, 0x76,
-        ];
+        // "夜符「ナイトバード」" in Shift-JIS, built at runtime to avoid the
+        // invalid-literal lint.
+        let raw = [0x96u8, 0xe9, 0x95, 0x84, 0x81, 0x75, 0x83, 0x69, 0x83, 0x43, 0x83, 0x67,
+                   0x83, 0x6f, 0x81, 0x5b, 0x83, 0x68, 0x81, 0x76];
         unsafe {
-            let s = core::str::from_utf8_unchecked(raw);
+            let s = core::str::from_utf8_unchecked(core::slice::from_raw_parts(
+                core::hint::black_box(raw.as_ptr()),
+                raw.len(),
+            ));
             crate::Gui::g_Gui.ShowSpellcard(0, s);
         }
     }

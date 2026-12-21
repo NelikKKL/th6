@@ -458,6 +458,7 @@ export class Gfx {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.depthRange(0, 1);
   }
 
   // -- resources -----------------------------------------------------------
@@ -761,10 +762,16 @@ export class Gfx {
   }
 
   setViewport(x, y, w, h, minZ, maxZ) {
-    this.viewport = { x, y, w: Math.max(1, w), h: Math.max(1, h), minZ, maxZ };
+    const zn = Number.isFinite(minZ) ? minZ : 0;
+    const zf = Number.isFinite(maxZ) ? maxZ : 1;
+    this.viewport = { x, y, w: Math.max(1, w), h: Math.max(1, h), minZ: zn, maxZ: zf };
     const gl = this.gl;
     // WebGL's viewport is bottom-left based.
     gl.viewport(x, this.canvas.height - y - h, w, h);
+    // D3D8 maps NDC z [0, 1] into [viewport.MinZ, viewport.MaxZ]. The game
+    // relies on this to keep the stage background (0.5..1.0) behind gameplay
+    // sprites and bullets (0.0..0.5), so apply the same depth range in WebGL.
+    gl.depthRange(zn, zf);
   }
 
   getViewport(ptr) {
