@@ -444,10 +444,15 @@ export class Gfx {
       rec.height = size.h;
     }
     createImageBitmap(blob).then((bitmap) => {
+      if (rec.released) {
+        if (bitmap.close) bitmap.close();
+        return;
+      }
       this._uploadBitmap(rec, bitmap, colorKey);
       rec.ready = true;
       this._flushPending(rec);
     }).catch(() => {
+      if (rec.released) return;
       rec.ready = true;
       this._flushPending(rec);
     });
@@ -455,6 +460,10 @@ export class Gfx {
 
   _uploadBitmap(rec, bitmap, colorKey) {
     const gl = this.gl;
+    if (rec.released) {
+      if (bitmap.close) bitmap.close();
+      return;
+    }
     const w = bitmap.width;
     const h = bitmap.height;
     const canvas = document.createElement("canvas");
@@ -487,6 +496,10 @@ export class Gfx {
     const bytes = this._u8(ptr, size).slice();
     const blob = new Blob([bytes], { type: sniffMime(bytes) });
     createImageBitmap(blob).then((bitmap) => {
+      if (rec.released) {
+        if (bitmap.close) bitmap.close();
+        return;
+      }
       const w = rec.width;
       const h = rec.height;
       const srcCanvas = document.createElement("canvas");
@@ -555,6 +568,10 @@ export class Gfx {
     rec.ready = false;
     const blob = new Blob([bytes], { type: sniffMime(bytes) });
     createImageBitmap(blob).then((bitmap) => {
+      if (rec.released) {
+        if (bitmap.close) bitmap.close();
+        return;
+      }
       // Recreate the texture with the image's real size.
       const gl = this.gl;
       rec.width = bitmap.width;
@@ -572,6 +589,7 @@ export class Gfx {
       if (bitmap.close) bitmap.close();
       this._flushPending(rec);
     }).catch(() => {
+      if (rec.released) return;
       rec.ready = true;
       this._flushPending(rec);
     });
@@ -581,6 +599,7 @@ export class Gfx {
   }
 
   _flushPending(rec) {
+    if (rec.released) return;
     const ops = rec.pending || [];
     rec.pending = [];
     for (const op of ops) this.blit(op.dst, op.dx, op.dy, op.src, op.sx, op.sy, op.w, op.h);
@@ -606,12 +625,14 @@ export class Gfx {
     const gl = this.gl;
     const tex = this.textures.get(id);
     if (tex) {
+      tex.released = true;
       gl.deleteTexture(tex.tex);
       this.textures.delete(id);
       return;
     }
     const s = this.surfaces.get(id);
     if (s) {
+      s.released = true;
       gl.deleteTexture(s.tex);
       if (s.fbo) gl.deleteFramebuffer(s.fbo);
       if (s.depth) gl.deleteRenderbuffer(s.depth);

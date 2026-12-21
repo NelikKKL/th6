@@ -242,10 +242,12 @@ pub unsafe fn GameMain_Frame() -> i32 {
 
             let res = g_FuncChain.RunCalcChain();
             g_SoundPlayer.PlaySounds();
-            if res == CHAIN_CALLBACK_RESULT_EXIT_GAME_SUCCESS {
+            // `RunCalcChain` returns 0 on EXIT_GAME_SUCCESS, -1 on
+            // EXIT_GAME_ERROR and otherwise the number of executed jobs.
+            if res == 0 {
                 return RENDER_RESULT_EXIT_SUCCESS;
             }
-            if res == CHAIN_CALLBACK_RESULT_EXIT_GAME_ERROR {
+            if res == -1 {
                 return RENDER_RESULT_EXIT_ERROR;
             }
             g_GameWindow.curFrameTicks += 1;

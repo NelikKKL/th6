@@ -59,6 +59,9 @@ async function start(module) {
   }
   overlay.classList.remove("visible");
   running = true;
+  frames = 0;
+  fpsTime = performance.now();
+  fpsLabel.textContent = "";
   host.audio.unlock();
   frameHandle = requestAnimationFrame(loop);
 }
