@@ -83,7 +83,7 @@ void main() {
 
     vec2 uv = aUV;
     if (uUseTexMat == 1) {
-        uv = (uTexMat * vec4(aUV, 0.0, 1.0)).xy;
+        uv = (uTexMat * vec4(aUV, 1.0, 0.0)).xy;
     }
 
     vec4 p;
@@ -402,7 +402,7 @@ export class Gfx {
     gl.depthMask(true);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
   }
@@ -483,7 +483,7 @@ export class Gfx {
       ctx.putImageData(img, 0, 0);
     }
     gl.bindTexture(gl.TEXTURE_2D, rec.tex);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
     rec.width = w;
     rec.height = h;
@@ -534,7 +534,7 @@ export class Gfx {
       gl.bindTexture(gl.TEXTURE_2D, rec.tex);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, dst);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       if (bitmap.close) bitmap.close();
     }).catch(() => {});
     return 0;
@@ -569,6 +569,19 @@ export class Gfx {
     const blob = new Blob([bytes], { type: sniffMime(bytes) });
     createImageBitmap(blob).then((bitmap) => {
       if (rec.released) {
+        // The surface was released while the image was decoding, but blits
+        // from it may still be queued (the game loads an image, copies it to
+        // render targets and releases the staging surface immediately).
+        const ops = rec.pending || [];
+        rec.pending = [];
+        if (ops.length > 0) {
+          const tmp = this._newTexture(bitmap.width, bitmap.height);
+          this._uploadBitmap(tmp, bitmap, 0);
+          for (const op of ops) {
+            this._blitRec(op.dst, op.dx, op.dy, tmp, op.sx, op.sy, op.w, op.h);
+          }
+          this.gl.deleteTexture(tmp.tex);
+        }
         if (bitmap.close) bitmap.close();
         return;
       }
@@ -577,7 +590,7 @@ export class Gfx {
       rec.width = bitmap.width;
       rec.height = bitmap.height;
       gl.bindTexture(gl.TEXTURE_2D, rec.tex);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
       gl.bindFramebuffer(gl.FRAMEBUFFER, rec.fbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, rec.tex, 0);
@@ -602,7 +615,7 @@ export class Gfx {
     if (rec.released) return;
     const ops = rec.pending || [];
     rec.pending = [];
-    for (const op of ops) this.blit(op.dst, op.dx, op.dy, op.src, op.sx, op.sy, op.w, op.h);
+    for (const op of ops) this._blitRec(op.dst, op.dx, op.dy, rec, op.sx, op.sy, op.w, op.h);
   }
 
   createVertexBuffer(size, _fvf) {
@@ -917,7 +930,6 @@ export class Gfx {
   // -- blitting / render targets ------------------------------------------
 
   blit(dst, dx, dy, src, sx, sy, w, h) {
-    const gl = this.gl;
     const srcRec = this.surfaces.get(src) || this.textures.get(src);
     const dstRec = dst === 0 ? null : this.surfaces.get(dst);
     if (dst !== 0 && !dstRec) return -1;
@@ -927,6 +939,14 @@ export class Gfx {
       srcRec.pending.push({ dst, dx, dy, src, sx, sy, w, h });
       return 0;
     }
+    return this._blitRec(dst, dx, dy, srcRec, sx, sy, w, h);
+  }
+
+  _blitRec(dst, dx, dy, srcRec, sx, sy, w, h) {
+    const gl = this.gl;
+    const dstRec = dst === 0 ? null : this.surfaces.get(dst);
+    if (dst !== 0 && !dstRec) return -1;
+    if (!srcRec || srcRec.released) return -1;
 
     const tw = srcRec.width;
     const th = srcRec.height;
@@ -1002,7 +1022,7 @@ export class Gfx {
     ctx.fillStyle = mainCss;
     ctx.fillText(text, x, y);
     gl.bindTexture(gl.TEXTURE_2D, rec.tex);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
   }
 }

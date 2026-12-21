@@ -175,6 +175,37 @@ mod wasm_api {
             }
         }
     }
+
+    /// TEMPORARY debugging helper: returns a field of `g_MainMenu.vm[i]`.
+    #[wasm_bindgen]
+    pub fn debug_vm(i: usize, field: u32) -> f32 {
+        unsafe {
+            let m = &crate::MainMenu::g_MainMenu;
+            let vm = &m.vm[i];
+            match field {
+                0 => vm.flags.bits() as f32,
+                1 => vm.spriteId as f32,
+                2 => vm.scriptId as f32,
+                3 => vm.pos.x,
+                4 => vm.pos.y,
+                5 => vm.rotation.z,
+                6 => vm.scriptTime.current as f32,
+                7 => if vm.sprite.is_null() { -1.0 } else { (*vm.sprite).textureId as f32 },
+                8 => if vm.currentInstruction.is_null() { -1.0 } else { (*vm.currentInstruction).opcode as f32 },
+                9 => if vm.currentInstruction.is_null() { -1.0 } else { (*vm.currentInstruction).time as f32 },
+                10 => vm.scaleX,
+                11 => vm.scaleY,
+                12 => vm.flags.isStopped as f32,
+                13 => vm.flags.isVisible as f32,
+                14 => vm.pendingInterrupt as f32,
+                15 => m.gameState as f32,
+                16 => m.stateTimer as f32,
+                17 => if vm.sprite.is_null() { -1.0 } else { (*vm.sprite).width },
+                18 => if vm.sprite.is_null() { -1.0 } else { (*vm.sprite).height },
+                _ => 0.0,
+            }
+        }
+    }
 }
 
 /// Formats an `i18n` template: replaces each `{}` with the next argument's
