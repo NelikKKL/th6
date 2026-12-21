@@ -292,6 +292,15 @@ SetupVertexBuffer, ReleaseVertexBuffer, Clear*}`.
   `tools/check_playground.py`), т.к. Playground ограничивает размер запроса и
   объём stderr.
 
+- 2026-12-21 (веб-отладка): после первого запуска в браузере исправлены:
+  проверка результата `RunCalcChain` в `main.rs` (игра завершалась на 1-м
+  кадре из-за совпадения числа задач с константой), `DrawSprite` (округление
+  вершин сплющивало 2D-квады — не рисовались пункты меню и FPS-счётчик),
+  рендерер (`D3DTS_TEXTURE0` с w=1, ориентация текстур, аргументы
+  texture stage, альфа-канал из масок, отложенные блиты освобождённых
+  поверхностей). Проверено в headless Edge: титульный экран, меню и экран
+  выбора сложности отрисовываются корректно.
+
 ## 10. Известные ограничения и отступления от оригинала
 
 - **Нет локального тулчейна**: `cargo test`/`wasm-pack` здесь не запускались;
@@ -308,9 +317,9 @@ SetupVertexBuffer, ReleaseVertexBuffer, Clear*}`.
   `CopySurfaceToBackBufferRect`.
 - **Вариативные `DrawTextToTexture*`** принимают уже отформатированную `&str`.
 - **Рендерер**: туман (`D3DRS_FOG*`) и 16-битные форматы текстур не
-  эмулируются; всё сводится к RGBA8. Текстурные матрицы применяются только
-  для `XYZ`-вершин. `BackBufferToTexture` использует `copyTexSubImage2D` и
-  флаг `flipSample`.
+  эмулируются; всё сводится к RGBA8. Texture stage 0 поддерживает
+  `MODULATE`/`ADD`/`SELECTARG1` и аргументы `TEXTURE`/`DIFFUSE`/`TFACTOR`.
+  `BackBufferToTexture` использует `copyTexSubImage2D` и флаг `flipSample`.
 - **Виртуальная ФС**: нет листинга каталогов (`th6_ud*.rpy` в MainMenu),
   `_mkdir` — no-op, дата в реплеях/результатах фиксированная; `th06.cfg`,
   реплеи и `log.txt` хранятся в памяти + `localStorage`.

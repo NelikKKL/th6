@@ -176,55 +176,6 @@ mod wasm_api {
         }
     }
 
-    /// TEMPORARY debugging helper: returns a field of `g_MainMenu.vm[i]`.
-    #[wasm_bindgen]
-    pub fn debug_vm(i: usize, field: u32) -> f32 {
-        unsafe {
-            let m = &crate::MainMenu::g_MainMenu;
-            let vm = &m.vm[i];
-            match field {
-                0 => vm.flags.bits() as f32,
-                1 => vm.spriteId as f32,
-                2 => vm.scriptId as f32,
-                3 => vm.pos.x,
-                4 => vm.pos.y,
-                5 => vm.rotation.z,
-                6 => vm.scriptTime.current as f32,
-                7 => if vm.sprite.is_null() { -1.0 } else { (*vm.sprite).textureId as f32 },
-                8 => if vm.currentInstruction.is_null() { -1.0 } else { (*vm.currentInstruction).opcode as f32 },
-                9 => if vm.currentInstruction.is_null() { -1.0 } else { (*vm.currentInstruction).time as f32 },
-                10 => vm.scaleX,
-                11 => vm.scaleY,
-                12 => vm.flags.isStopped as f32,
-                13 => vm.flags.isVisible as f32,
-                14 => vm.pendingInterrupt as f32,
-                15 => m.gameState as f32,
-                16 => m.stateTimer as f32,
-                17 => if vm.sprite.is_null() { -1.0 } else { (*vm.sprite).width },
-                18 => if vm.sprite.is_null() { -1.0 } else { (*vm.sprite).height },
-                19 => ((vm.color >> 24) & 0xff) as f32,
-                20 => ((vm.color >> 16) & 0xff) as f32,
-                21 => ((vm.color >> 8) & 0xff) as f32,
-                22 => (vm.color & 0xff) as f32,
-                23 => if vm.sprite.is_null() { -1.0 } else { (*vm.sprite).uv.left },
-                24 => if vm.sprite.is_null() { -1.0 } else { (*vm.sprite).uv.top },
-                25 => if vm.sprite.is_null() { -1.0 } else { (*vm.sprite).uv.right },
-                26 => if vm.sprite.is_null() { -1.0 } else { (*vm.sprite).uv.bottom },
-                27 => if vm.sprite.is_null() { -1.0 } else { (*vm.sprite).bounds.left },
-                28 => if vm.sprite.is_null() { -1.0 } else { (*vm.sprite).bounds.top },
-                29 => if vm.sprite.is_null() { -1.0 } else { (*vm.sprite).textureWidth },
-                30 => if vm.sprite.is_null() { -1.0 } else { (*vm.sprite).textureHeight },
-                31 => vm.matrix.m[0][0],
-                32 => vm.matrix.m[1][1],
-                33 => vm.flags.blendMode as f32,
-                34 => vm.flags.colorOp as f32,
-                35 => vm.flags.positionMode as f32,
-                36 => vm.uvScroll.x,
-                37 => vm.uvScroll.y,
-                _ => 0.0,
-            }
-        }
-    }
 }
 
 /// Formats an `i18n` template: replaces each `{}` with the next argument's
