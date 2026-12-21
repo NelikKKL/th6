@@ -107,6 +107,55 @@ function stop() {
   }
 }
 
+/**
+ * Optional zero-click startup: if the site is deployed together with game
+ * assets in `gamedata/` (listed in `gamedata/manifest.json`), fetch them into
+ * the virtual filesystem. Missing optional files (e.g. `.pos`) are skipped.
+ */
+async function tryAutoLoad() {
+  let manifest;
+  try {
+    const resp = await fetch("gamedata/manifest.json", { cache: "no-store" });
+    if (!resp.ok) return false;
+    manifest = await resp.json();
+  } catch {
+    return false;
+  }
+  const files = [...(manifest.required || []), ...(manifest.optional || [])];
+  if (files.length === 0) return false;
+
+  let loaded = 0;
+  let totalBytes = 0;
+  for (const path of files) {
+    try {
+      const url = "gamedata/" + path.split("/").map(encodeURIComponent).join("/");
+      const resp = await fetch(url);
+      if (!resp.ok) continue;
+      const buf = new Uint8Array(await resp.arrayBuffer());
+      host.fs.addFile(path, buf);
+      loaded++;
+      totalBytes += buf.length;
+      setStatus(
+        `Загрузка данных из gamedata/: ${loaded} файлов (${(totalBytes / 1048576).toFixed(1)} МБ)…`
+      );
+    } catch {
+      /* skip missing / unreadable optional file */
+    }
+  }
+  return host.fs.hasGameData();
+}
+
+async function startWithData() {
+  setStatus(`Файлов загружено: ${host.fs.list().length}. Запуск…`, "ok");
+  if (!wasm) {
+    const module = await bootWasm();
+    if (!module) return;
+    window.__th06module = module;
+  }
+  await host.audio.unlock();
+  setTimeout(() => start(window.__th06module), 50);
+}
+
 window.addEventListener("beforeunload", () => {
   if (running) stop();
 });
@@ -131,15 +180,7 @@ input.addEventListener("change", async () => {
     );
     return;
   }
-  setStatus(`Файлов загружено: ${host.fs.list().length}. Запуск…`, "ok");
-
-  if (!wasm) {
-    const module = await bootWasm();
-    if (!module) return;
-    window.__th06module = module;
-  }
-  await host.audio.unlock();
-  setTimeout(() => start(window.__th06module), 50);
+  await startWithData();
 });
 
 restartBtn.addEventListener("click", () => {
@@ -162,3 +203,13 @@ window.addEventListener("pointerdown", unlock, { once: true });
 window.addEventListener("keydown", unlock, { once: true });
 
 setStatus("Ожидание данных игры…");
+
+// Try the bundled `gamedata/` folder first; fall back to the folder picker.
+(async () => {
+  const ok = await tryAutoLoad();
+  if (ok) {
+    await startWithData();
+  } else {
+    setStatus("Данные в gamedata/ не найдены — выберите папку игры вручную.");
+  }
+})();

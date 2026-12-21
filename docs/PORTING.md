@@ -244,7 +244,9 @@ SetupVertexBuffer, ReleaseVertexBuffer, Clear*}`.
 2. В браузере указать корневую папку с данными игры (`KOUMAKYO_IN.dat`,
    `KOUMAKYO_MD.dat`, `KOUMAKYO_ST.dat`, `KOUMAKYO_TL.dat`, `KOUMAKYO_CM.dat`,
    `KOUMAKYO_ED.dat`, `bgm/th06_*.wav`; японские `紅魔郷*.dat` принимаются как
-   алиасы) — они читаются через `<input type=file webkitdirectory>`.
+   алиасы) — они читаются через `<input type=file webkitdirectory>`. Если же
+   файлы лежат в `gamedata/` рядом с `index.html` и описаны в
+   `gamedata/manifest.json`, страница загружает их автоматически при открытии.
 3. Данные не загружаются на сервер: всё выполняется локально.
 
 ## 8. Протокол субагентов
