@@ -595,7 +595,10 @@ unsafe extern "C" fn GameManager_AddedCallback(arg: *mut c_void) -> ZunResult {
     if failedToLoadReplay {
         g_Supervisor.curState = SUPERVISOR_STATE_MAINMENU;
     }
-    g_Supervisor.forceRedrawFrames = 3;
+    // The browser back buffer is persistent (like D3D's), but the original HUD
+    // is only redrawn while the intro/force-redraw window is open. Keep the
+    // window open long enough to cover the loading logo's fade-out ghost.
+    g_Supervisor.forceRedrawFrames = 600;
     ZUN_SUCCESS
 }
 

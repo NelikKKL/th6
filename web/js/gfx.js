@@ -294,7 +294,10 @@ export class Gfx {
       antialias: false,
       depth: true,
       stencil: false,
-      preserveDrawingBuffer: false,
+      // The original game relies on the D3D back buffer keeping its contents
+      // between frames (the HUD is drawn only when it changes). Keep the
+      // WebGL drawing buffer between frames to reproduce that behaviour.
+      preserveDrawingBuffer: true,
       premultipliedAlpha: false,
     });
     if (!this.gl) throw new Error("WebGL2 is not available in this browser.");
@@ -844,7 +847,10 @@ export class Gfx {
     const texMat = this.transforms.get(D3DTS_TEXTURE0) || this.identity;
     gl.uniformMatrix4fv(u.texMat, false, texMat);
     const ttff = this.textureStageState.get(D3DTSS_TEXTURETRANSFORMFLAGS) || 0;
-    gl.uniform1i(u.useTexMat, ttff & 0xff ? 1 : 0);
+    const isRHW = !!(this.fvf & FVF_XYZRHW);
+    // D3D only applies the texture-coordinate transform to untransformed (XYZ)
+    // vertices here; 2D sprites (XYZRHW) must use their UVs as-is.
+    gl.uniform1i(u.useTexMat, (ttff & 0xff) && !isRHW ? 1 : 0);
 
     // Texture binding.
     const rec = this.textures.get(this.currentTexture) || this.surfaces.get(this.currentTexture);
@@ -1080,7 +1086,7 @@ export class Gfx {
     }
     const canvas = rec.textCanvas;
     const ctx = rec.textCtx;
-    const text = new TextDecoder().decode(this._u8(ptr, len));
+    const text = new TextDecoder("shift_jis").decode(this._u8(ptr, len));
     const size = Math.max(8, Math.min(fontH || 15, 128));
     ctx.font = `${size}px "${"MS Gothic"}", "MS PGothic", "Noto Sans CJK JP", sans-serif`;
     ctx.textBaseline = "top";
