@@ -92,9 +92,12 @@ void main() {
 
     vec4 p;
     if (uIsRHW == 1) {
+        // Pre-transformed vertices are in render-target pixels and are not
+        // clipped to the current D3D viewport (uViewport holds the full
+        // render-target size here, matching D3D8's XYZRHW semantics).
         vec2 ndc = vec2(
-            ((aPos.x - uViewport.x) / uViewport.z) * 2.0 - 1.0,
-            1.0 - ((aPos.y - uViewport.y) / uViewport.w) * 2.0
+            (aPos.x / uViewport.z) * 2.0 - 1.0,
+            1.0 - (aPos.y / uViewport.w) * 2.0
         );
         p = vec4(ndc, aPos.z * 2.0 - 1.0, 1.0);
     } else {
@@ -843,7 +846,6 @@ export class Gfx {
     gl.uniform4f(u.tFactor, tf[0], tf[1], tf[2], tf[3]);
     gl.uniform1i(u.alphaTest, rs.get(D3DRS_ALPHATESTENABLE) ? 1 : 0);
     gl.uniform1f(u.alphaRef, (rs.get(D3DRS_ALPHAREF) || 0) / 255);
-    gl.uniform4f(u.viewport, this.viewport.x, this.viewport.y, this.viewport.w, this.viewport.h);
 
     const vp = this.transforms.get(D3DTS_VIEW) || this.identity;
     const proj = this.transforms.get(D3DTS_PROJECTION) || this.identity;
@@ -858,6 +860,16 @@ export class Gfx {
     // D3D only applies the texture-coordinate transform to untransformed (XYZ)
     // vertices here; 2D sprites (XYZRHW) must use their UVs as-is.
     gl.uniform1i(u.useTexMat, (ttff & 0xff) && !isRHW ? 1 : 0);
+    if (isRHW) {
+      // XYZRHW coordinates are absolute render-target pixels: do not clip
+      // them to the current D3D viewport (e.g. the game region left over
+      // when the ending draws full-screen text/overlays).
+      gl.uniform4f(u.viewport, 0, 0, this.canvas.width, this.canvas.height);
+      gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    } else {
+      gl.uniform4f(u.viewport, this.viewport.x, this.viewport.y, this.viewport.w, this.viewport.h);
+      gl.viewport(this.viewport.x, this.canvas.height - this.viewport.y - this.viewport.h, this.viewport.w, this.viewport.h);
+    }
 
     // Texture binding.
     const rec = this.textures.get(this.currentTexture) || this.surfaces.get(this.currentTexture);
@@ -1035,6 +1047,8 @@ export class Gfx {
 
     const tw = srcRec.width;
     const th = srcRec.height;
+    const dstW = dstRec ? dstRec.width : this.canvas.width;
+    const dstH = dstRec ? dstRec.height : this.canvas.height;
     const u0 = sx / tw;
     const v0 = sy / th;
     const u1 = (sx + w) / tw;
@@ -1055,8 +1069,12 @@ export class Gfx {
     gl.bindTexture(gl.TEXTURE_2D, srcRec.tex);
     gl.uniform1i(this.bu.tex, 0);
     gl.uniform1i(this.bu.flipV, srcRec.flipSample ? 1 : 0);
-    gl.uniform4f(this.bu.viewport, this.viewport.x, this.viewport.y, this.viewport.w, this.viewport.h);
+    // CopyRects/D3DXLoadSurfaceFromSurface ignore the D3D viewport. Blit in
+    // destination-surface pixel coordinates over the full destination target
+    // instead of the stale gameplay viewport.
+    gl.uniform4f(this.bu.viewport, 0, 0, dstW, dstH);
     gl.bindFramebuffer(gl.FRAMEBUFFER, dstRec ? dstRec.fbo : null);
+    gl.viewport(0, 0, dstW, dstH);
     gl.uniform1i(this.bu.yFlip, dstRec ? 1 : 0);
     gl.disable(gl.BLEND);
     gl.disable(gl.DEPTH_TEST);
@@ -1064,6 +1082,7 @@ export class Gfx {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.bindVertexArray(null);
     gl.enable(gl.BLEND);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     return 0;
   }
 

@@ -169,6 +169,22 @@ mod wasm_api {
 
     /// Frame time in seconds measured by the host (`performance.now()` delta).
     /// The Rust side uses the host clock (`host::time_ms`) for original pacing.
+    // TEMPORARY debug helper (removed before the final build).
+    #[wasm_bindgen]
+    pub fn debug_start_bad_ending() {
+        unsafe {
+            let gm = &mut crate::GameManager::g_GameManager;
+            gm.character = 1; // MARISA -> Bad Ending No.2 (end10b.end)
+            gm.shotType = 0;
+            gm.difficulty = 1; // NORMAL
+            gm.continuesUsed = 1;
+            gm.currentStage = 5;
+            gm.clrd[2].stagesCleared[1] = 99;
+            gm.clrd[2].stagesClearedWithoutContinues[1] = 99;
+            crate::Supervisor::g_Supervisor.curState = crate::Supervisor::SUPERVISOR_STATE_ENDING;
+        }
+    }
+
     #[wasm_bindgen]
     pub fn main_request_redraw() {
         unsafe {
