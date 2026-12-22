@@ -712,8 +712,12 @@ pub unsafe extern "C" fn Ending_DeletedCallback(arg: *mut c_void) -> ZunResult {
 // Registration
 // ---------------------------------------------------------------------------
 
+// TEMPORARY debug pointer (removed before the final build).
+pub static mut g_DebugEnding: *mut Ending = core::ptr::null_mut();
+
 pub unsafe fn Ending_RegisterChain() -> ZunResult {
     let ending = Box::into_raw(Box::new(Ending::new()));
+    g_DebugEnding = ending;
     let _ = g_ZunMemoryMgr.AddToRegistry(
         ending as *mut c_void,
         core::mem::size_of::<Ending>(),
