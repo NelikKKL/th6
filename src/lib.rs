@@ -186,6 +186,59 @@ mod wasm_api {
     }
 
     #[wasm_bindgen]
+    pub fn debug_load_staff_file() {
+        unsafe {
+            let e = crate::Ending::g_DebugEnding;
+            if e.is_null() {
+                return;
+            }
+            (*e).LoadEnding("data/staff00.end");
+            core::ptr::write_bytes((*e).vms.as_mut_ptr(), 0, crate::Ending::END_VM_COUNT);
+            (*e).backgroundPos.x = 0.0;
+            (*e).backgroundPos.y = 0.0;
+            (*e).backgroundScrollSpeed = 0.0;
+            (*e).fadeType = 0;
+            (*e).fadeColor = 0;
+            (*e).fadeTimer = 0;
+            (*e).fadeDuration = 0;
+            (*e).textLine = 0;
+            (*e).pauseTimer.Initialize();
+            (*e).clearTimer.Initialize();
+            (*e).hasSeenEnding = 1;
+        }
+    }
+
+    #[wasm_bindgen]
+    pub fn debug_ending_state() -> String {
+        unsafe {
+            let e = crate::Ending::g_DebugEnding;
+            if e.is_null() {
+                return String::from("null");
+            }
+            let mut active = 0;
+            for i in 0..crate::Ending::END_VM_COUNT {
+                if (*e).vms[i].scriptId != 0 {
+                    active += 1;
+                }
+            }
+            format!(
+                "bg=({:.1},{:.1}) scroll={:.3} fadeType={} fadeTimer={}/{} textLine={} pause={} clear={} script={} activeVms={}",
+                (*e).backgroundPos.x,
+                (*e).backgroundPos.y,
+                (*e).backgroundScrollSpeed,
+                (*e).fadeType,
+                (*e).fadeTimer,
+                (*e).fadeDuration,
+                (*e).textLine,
+                (*e).pauseTimer.current,
+                (*e).clearTimer.current,
+                (*e).scriptTime.current,
+                active
+            )
+        }
+    }
+
+    #[wasm_bindgen]
     pub fn main_request_redraw() {
         unsafe {
             if !crate::Supervisor::g_Supervisor.d3dDevice.is_null() {
