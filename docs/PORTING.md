@@ -349,7 +349,12 @@ SetupVertexBuffer, ReleaseVertexBuffer, Clear*}`.
   сдвигом под центры пикселей OpenGL, чтобы 1:1 спрайты (текст титров)
   оставались чёткими. Проверено: бейд-эндинг N2 (end10b.end, Reimu/Marisa),
   текстовые страницы, фон и прокрутка staff00.end с титрами отображаются
-  корректно.
+  корректно. Дополнительно проверены все остальные концовки: Reimu A/B
+  (`end00.end`, `end01.end`, фоны `end00`–`end06`, `ENDING No. 3/4`),
+  Marisa A/B (`end10.end`, `end11.end`, фоны `end07`–`end13`, `ENDING No.
+  5/6`), оба плохих эндинга (`end00b.end`, `end10b.end`, `ENDING No. 1/2`),
+  а также полный staff roll с текстурами `staff01`–`staff03` и переход на
+  Result Screen.
 
 ## 10. Известные ограничения и отступления от оригинала
 
