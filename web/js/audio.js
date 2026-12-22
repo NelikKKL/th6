@@ -191,15 +191,15 @@ export class AudioEngine {
 
   /** host::music_play(path) */
   musicPlay(path) {
-    let bytes = this.fs.read(path);
-    if (!bytes && /\.mid$/i.test(path)) {
-      // No MIDI synthesizer: fall back to a same-named WAV when present.
+    // There is no MIDI synthesizer in the browser: prefer the same-named WAV
+    // when the game asks for a .mid file.
+    let bytes = null;
+    if (/\.mid$/i.test(path)) {
       bytes = this.fs.read(path.replace(/\.mid$/i, ".wav"));
     }
+    if (!bytes) bytes = this.fs.read(path);
     if (!bytes) return 0;
     const id = this.wavLoad(bytes);
-    // The original MIDI path is emulated by playing a same-named WAV when it
-    // exists; the archive's bgm/*.wav is what we have.
     this.bgmPlay(id, 0);
     return id;
   }

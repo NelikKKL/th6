@@ -380,10 +380,13 @@ fn tempo_to_ms(msSince: u64, divisions: i32, tempo: i32) -> u64 {
 }
 
 /// Reads a file through the host filesystem into a `ZUN_ALLOC` buffer.
+/// `.mid` files are not external on the web: the original game stores them in
+/// `KOUMAKYO_MD.dat`, so fall back to the PBG3 archives when the host FS has no
+/// such file (the host then plays the same-named WAV track).
 unsafe fn ReadHostFileZun(path: &str) -> *mut u8 {
     let handle = host::fs_open(path);
     if handle == 0 {
-        return core::ptr::null_mut();
+        return crate::Global::FileSystem::OpenPath(path, FALSE);
     }
     let len = host::fs_len(handle);
     let data = ZUN_ALLOC(len as usize);
