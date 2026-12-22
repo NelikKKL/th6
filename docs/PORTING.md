@@ -341,6 +341,16 @@ SetupVertexBuffer, ReleaseVertexBuffer, Clear*}`.
   `*.wav` из `gamedata/bgm/` и проигрывает его с циклом. Проверено в режиме
   MIDI: музыкант меню/стадии играет, SFX работают.
 
+- 2026-12-22 (концовки/титры): исправлена отрисовка концовок и staff
+  roll. `_blitRec`/`surface_blit` теперь работают в координатах целевой
+  поверхности и сами выставляют `gl.viewport` (как `CopyRects`/
+  `D3DXLoadSurfaceFromSurface`, игнорируя D3D-вьюпорт); `XYZRHW`-вершины
+  рисуются в пикселях render target без обрезки вьюпортом и с полпиксельным
+  сдвигом под центры пикселей OpenGL, чтобы 1:1 спрайты (текст титров)
+  оставались чёткими. Проверено: бейд-эндинг N2 (end10b.end, Reimu/Marisa),
+  текстовые страницы, фон и прокрутка staff00.end с титрами отображаются
+  корректно.
+
 ## 10. Известные ограничения и отступления от оригинала
 
 - **Нет локального тулчейна**: `cargo test`/`wasm-pack` здесь не запускались;
@@ -362,6 +372,8 @@ SetupVertexBuffer, ReleaseVertexBuffer, Clear*}`.
   `gl.depthRange`. Texture stage 0 поддерживает
   `MODULATE`/`ADD`/`SELECTARG1` и аргументы `TEXTURE`/`DIFFUSE`/`TFACTOR`.
   `BackBufferToTexture` использует `copyTexSubImage2D` и флаг `flipSample`.
+  `XYZRHW`-вершины не обрезаются D3D-вьюпортом (только границами render
+  target) и сдвигаются на +0.5 px под пиксельные центры OpenGL.
 - **Текст**: GDI-рендеринг заменён Canvas 2D (шрифт `MS Gothic`, 2x
   суперсэмплинг, цвета в порядке COLORREF); Shift-JIS декодируется в Rust
   (`src/sjis.rs`, только JIS X 0208 + полуширинная катакана).

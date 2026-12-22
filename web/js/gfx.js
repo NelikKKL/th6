@@ -95,9 +95,12 @@ void main() {
         // Pre-transformed vertices are in render-target pixels and are not
         // clipped to the current D3D viewport (uViewport holds the full
         // render-target size here, matching D3D8's XYZRHW semantics).
+        // D3D8 rasterizes XYZRHW with pixel centers at integer coordinates;
+        // OpenGL uses half-integer pixel centers, so shift by +0.5 pixels to
+        // keep 1:1 sprites (e.g. staff-roll textures) texel-aligned/crisp.
         vec2 ndc = vec2(
-            (aPos.x / uViewport.z) * 2.0 - 1.0,
-            1.0 - (aPos.y / uViewport.w) * 2.0
+            ((aPos.x + 0.5) / uViewport.z) * 2.0 - 1.0,
+            1.0 - ((aPos.y + 0.5) / uViewport.w) * 2.0
         );
         p = vec4(ndc, aPos.z * 2.0 - 1.0, 1.0);
     } else {
