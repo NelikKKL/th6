@@ -92,15 +92,15 @@ void main() {
 
     vec4 p;
     if (uIsRHW == 1) {
-        // Pre-transformed vertices are in render-target pixels and are not
-        // clipped to the current D3D viewport (uViewport holds the full
-        // render-target size here, matching D3D8's XYZRHW semantics).
-        // D3D8 rasterizes XYZRHW with pixel centers at integer coordinates;
-        // OpenGL uses half-integer pixel centers, so shift by +0.5 pixels to
-        // keep 1:1 sprites (e.g. staff-roll textures) texel-aligned/crisp.
+        // XYZRHW coordinates are absolute render-target pixels and are
+        // clipped to the current D3D viewport (gameplay uses the playfield
+        // viewport; GUI/ending switch to 640x480). D3D8 rasterizes XYZRHW
+        // with pixel centers at integer coordinates; OpenGL uses
+        // half-integer pixel centers, so shift by +0.5 pixels to keep 1:1
+        // sprites texel-aligned/crisp.
         vec2 ndc = vec2(
-            ((aPos.x + 0.5) / uViewport.z) * 2.0 - 1.0,
-            1.0 - ((aPos.y + 0.5) / uViewport.w) * 2.0
+            ((aPos.x + 0.5 - uViewport.x) / uViewport.z) * 2.0 - 1.0,
+            1.0 - ((aPos.y + 0.5 - uViewport.y) / uViewport.w) * 2.0
         );
         p = vec4(ndc, aPos.z * 2.0 - 1.0, 1.0);
     } else {
@@ -863,16 +863,8 @@ export class Gfx {
     // D3D only applies the texture-coordinate transform to untransformed (XYZ)
     // vertices here; 2D sprites (XYZRHW) must use their UVs as-is.
     gl.uniform1i(u.useTexMat, (ttff & 0xff) && !isRHW ? 1 : 0);
-    if (isRHW) {
-      // XYZRHW coordinates are absolute render-target pixels: do not clip
-      // them to the current D3D viewport (e.g. the game region left over
-      // when the ending draws full-screen text/overlays).
-      gl.uniform4f(u.viewport, 0, 0, this.canvas.width, this.canvas.height);
-      gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    } else {
-      gl.uniform4f(u.viewport, this.viewport.x, this.viewport.y, this.viewport.w, this.viewport.h);
-      gl.viewport(this.viewport.x, this.canvas.height - this.viewport.y - this.viewport.h, this.viewport.w, this.viewport.h);
-    }
+    gl.uniform4f(u.viewport, this.viewport.x, this.viewport.y, this.viewport.w, this.viewport.h);
+    gl.viewport(this.viewport.x, this.canvas.height - this.viewport.y - this.viewport.h, this.viewport.w, this.viewport.h);
 
     // Texture binding.
     const rec = this.textures.get(this.currentTexture) || this.surfaces.get(this.currentTexture);
