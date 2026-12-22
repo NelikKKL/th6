@@ -334,6 +334,13 @@ SetupVertexBuffer, ReleaseVertexBuffer, Clear*}`.
   из архива `KOUMAKYO_MD.dat`, смещение корректируется на размер кадра
   (16-бит стерео). Проверено: BGM стадии играет и зацикливается.
 
+- 2026-12-22 (режим MIDI): `MidiOutput::ReadHostFileZun` теперь при
+  отсутствии `.mid` во внешней ФС читает его из архива `KOUMAKYO_MD.dat`
+  (там лежат оригинальные MIDI-файлы). В браузере нет MIDI-синтезатора,
+  поэтому `audio.musicPlay` для `*.mid` всегда выбирает одноимённый
+  `*.wav` из `gamedata/bgm/` и проигрывает его с циклом. Проверено в режиме
+  MIDI: музыкант меню/стадии играет, SFX работают.
+
 ## 10. Известные ограничения и отступления от оригинала
 
 - **Нет локального тулчейна**: `cargo test`/`wasm-pack` здесь не запускались;
@@ -342,7 +349,8 @@ SetupVertexBuffer, ReleaseVertexBuffer, Clear*}`.
   в GitHub Actions / локально.
 - **GDI/DirectInput/DirectSound/WinMM** заменены хостом: текст рисуется
   Canvas 2D, ввод идёт из `web/js/input.js`, звук — WebAudio, MIDI —
-  `host::music_*`; соответствующие Win32-ветки в коде отсутствуют.
+  `host::music_*` (режим MIDI в браузере играет одноимённые WAV-треки);
+  соответствующие Win32-ветки в коде отсутствуют.
 - **`TextHelper_RenderTextToTexture`** сохраняет причудливый порядок
   параметров оригинала (`fontHeight, fontWidth`).
 - **`CopySurfaceToBackBuffer`**: в C++ две перегрузки; в Rust 5-аргументная
