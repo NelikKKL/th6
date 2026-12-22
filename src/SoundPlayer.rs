@@ -398,21 +398,29 @@ impl SoundPlayer {
             return ZUN_ERROR;
         }
 
-        // Web: `.pos` files live next to the external BGM WAVs.
-        let handle = host::fs_open(path);
-        if handle == 0 {
-            return ZUN_ERROR;
-        }
-        let len = host::fs_len(handle);
-        if len < 8 {
-            host::fs_close(handle);
-            return ZUN_ERROR;
-        }
+        // Web: `.pos` files may live next to the external BGM WAVs, or inside
+        // the MD archive (where the original game stores them).
         let mut buf = [0u8; 8];
-        let n = host::fs_read(handle, buf.as_mut_ptr(), 8);
-        host::fs_close(handle);
+        let mut n = 0i32;
+        let handle = host::fs_open(path);
+        if handle != 0 {
+            let len = host::fs_len(handle);
+            if len >= 8 {
+                n = host::fs_read(handle, buf.as_mut_ptr(), 8);
+            }
+            host::fs_close(handle);
+        }
         if n < 8 {
-            return ZUN_ERROR;
+            let data = FileSystem::OpenPath(path, FALSE);
+            if data.is_null() {
+                return ZUN_ERROR;
+            }
+            if g_ReadFileSize < 8 {
+                ZUN_FREE(data);
+                return ZUN_ERROR;
+            }
+            core::ptr::copy_nonoverlapping(data, buf.as_mut_ptr(), 8);
+            ZUN_FREE(data);
         }
         let loopStart = i32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]);
         let loopEnd = i32::from_le_bytes([buf[4], buf[5], buf[6], buf[7]]);

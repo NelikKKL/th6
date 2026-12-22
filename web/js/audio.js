@@ -13,6 +13,7 @@ export class AudioEngine {
     this.wavs = new Map();
     this.nextId = 1;
     this.bgm = null;
+    this.nextBgmVoice = 1;
     this.volume = 0.8;
   }
 
@@ -33,6 +34,11 @@ export class AudioEngine {
         /* ignore */
       }
     }
+    // A BGM may have been requested before the audio context existed.
+    if (this.bgm && !this.bgm.src) {
+      const entry = this.wavs.get(this.bgm.wavId);
+      if (entry && entry.buffer) this._startBgmVoice(this.bgm, entry);
+    }
   }
 
   _decode(bytes) {
@@ -51,6 +57,12 @@ export class AudioEngine {
     this.wavs.set(id, entry);
     this._decode(bytes).then((buf) => {
       entry.buffer = buf;
+      // The game calls snd_bgm_play immediately after loading the BGM WAV,
+      // while decodeAudioData is still running asynchronously. Start the
+      // pending BGM as soon as the buffer is ready.
+      if (buf && this.bgm && this.bgm.wavId === id && !this.bgm.src) {
+        this._startBgmVoice(this.bgm, entry);
+      }
     });
     return id;
   }
@@ -83,58 +95,92 @@ export class AudioEngine {
     src.start();
   }
 
-  /** host::snd_bgm_play; loopStart is in samples (0 = from the beginning). */
+  /**
+   * host::snd_bgm_play. `loopStart` is a byte offset into the 16-bit stereo
+   * WAV (`-1` means play once, `>= 0` means loop from that byte offset).
+   * Returns a voice token immediately; if the WAV is still being decoded the
+   * playback starts as soon as decoding finishes.
+   */
   bgmPlay(id, loopStart = 0) {
-    if (!this.ctx) return 0;
     const entry = this.wavs.get(id);
-    if (!entry || !entry.buffer) return 0;
+    if (!entry) return 0;
     this.bgmStop(0);
+    const token = this.nextBgmVoice++;
+    const voice = {
+      token,
+      wavId: id,
+      loopStart,
+      src: null,
+      gain: null,
+      volume: 1,
+    };
+    this.bgm = voice;
+    if (entry.buffer) this._startBgmVoice(voice, entry);
+    return token;
+  }
+
+  _startBgmVoice(voice, entry) {
+    if (this.bgm !== voice || !this.ctx || !entry.buffer) return;
     const src = this.ctx.createBufferSource();
     src.buffer = entry.buffer;
-    if (loopStart > 0) {
+    if (voice.loopStart >= 0) {
       src.loop = true;
-      src.loopStart = loopStart / entry.buffer.sampleRate;
+      // .pos loop points are stored as sample indices; the Rust side converts
+      // them to bytes by multiplying by 4 (16-bit stereo block align).
+      const startSamples = Math.max(0, voice.loopStart) / 4;
+      src.loopStart = Math.min(entry.buffer.duration, startSamples / entry.buffer.sampleRate);
       src.loopEnd = entry.buffer.duration;
+      if (src.loopStart >= src.loopEnd) src.loopStart = 0;
     }
     const gain = this.ctx.createGain();
-    gain.gain.value = 1.0;
+    gain.gain.value = voice.volume;
     src.connect(gain);
     gain.connect(this.master);
     src.start();
-    const voice = { src, gain, id };
-    this.bgm = voice;
-    return id;
+    voice.src = src;
+    voice.gain = gain;
   }
 
-  bgmSetVolume(_voice, volume) {
-    if (this.bgm) this.bgm.gain.gain.value = Math.max(0, Math.min(1, volume));
-  }
-
-  bgmStop(_voice, fadeSeconds = 0) {
+  bgmSetVolume(voice, volume) {
     if (!this.bgm) return;
-    const voice = this.bgm;
+    if (voice && this.bgm.token !== voice) return;
+    const v = Math.max(0, Math.min(1, volume));
+    this.bgm.volume = v;
+    if (this.bgm.gain && this.ctx) {
+      const now = this.ctx.currentTime;
+      this.bgm.gain.gain.cancelScheduledValues(now);
+      this.bgm.gain.gain.setValueAtTime(v, now);
+    }
+  }
+
+  bgmStop(voice = 0, fadeSeconds = 0) {
+    if (!this.bgm) return;
+    if (voice && this.bgm.token !== voice) return;
+    const v = this.bgm;
     this.bgm = null;
+    if (!v.src) return;
     const now = this.ctx ? this.ctx.currentTime : 0;
     if (fadeSeconds > 0 && this.ctx) {
-      voice.gain.gain.cancelScheduledValues(now);
-      voice.gain.gain.setValueAtTime(voice.gain.gain.value, now);
-      voice.gain.gain.linearRampToValueAtTime(0, now + fadeSeconds);
+      v.gain.gain.cancelScheduledValues(now);
+      v.gain.gain.setValueAtTime(v.gain.gain.value, now);
+      v.gain.gain.linearRampToValueAtTime(0, now + fadeSeconds);
       try {
-        voice.src.stop(now + fadeSeconds + 0.05);
+        v.src.stop(now + fadeSeconds + 0.05);
       } catch {
         /* already stopped */
       }
     } else {
       try {
-        voice.src.stop();
+        v.src.stop();
       } catch {
         /* already stopped */
       }
     }
   }
 
-  bgmPause(pause) {
-    if (!this.bgm) return;
+  bgmPause(voice, pause) {
+    if (!this.bgm || !this.bgm.src) return;
+    if (voice && this.bgm.token !== voice) return;
     try {
       if (pause) this.bgm.src.stop();
       else this.bgm.src.start();
@@ -154,14 +200,7 @@ export class AudioEngine {
     const id = this.wavLoad(bytes);
     // The original MIDI path is emulated by playing a same-named WAV when it
     // exists; the archive's bgm/*.wav is what we have.
-    const wait = () => {
-      if (!this.ctx) return;
-      const entry = this.wavs.get(id);
-      if (!entry) return;
-      if (entry.buffer) this.bgmPlay(id, 0);
-      else setTimeout(wait, 50);
-    };
-    wait();
+    this.bgmPlay(id, 0);
     return id;
   }
 
