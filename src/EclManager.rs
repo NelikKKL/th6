@@ -1992,7 +1992,10 @@ pub unsafe fn EclGetVarFloat(
     eclVarId: *mut f32,
     valueType: *mut i32,
 ) -> *mut f32 {
-    let mut varId = *(eclVarId as *const i32);
+    // C++ does `i32 varId = *eclVarId;` on a float: a variable reference is
+    // encoded in the ECL as the float value of its id (e.g. -10005.0f for
+    // ECL_VAR_F0), so convert by value rather than reinterpreting the bits.
+    let mut varId = *eclVarId as i32;
     let res = EclGetVar(enemy, &mut varId as *mut i32, valueType);
     if res == &mut varId as *mut i32 {
         eclVarId
