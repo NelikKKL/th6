@@ -178,27 +178,6 @@ mod wasm_api {
         }
     }
 
-    // TEMPORARY debug helper (removed before the final build).
-    #[wasm_bindgen]
-    pub fn debug_stage_clear() {
-        unsafe {
-            let imp = crate::Gui::g_Gui.r#impl;
-            if imp.is_null() {
-                return;
-            }
-            (*imp).finishedStage = 1;
-            (*imp).stageScore = 23456;
-            crate::AnmManager::g_AnmManager
-                .as_mut()
-                .unwrap()
-                .SetScript(
-                    &mut (*imp).stageResultScreen,
-                    crate::AnmIdx::ANM_SCRIPT_LOADING_SHOW_LOADING_SCREEN,
-                );
-            (*imp).stageResultScreen.pendingInterrupt = 0;
-        }
-    }
-
 }
 
 /// Formats an `i18n` template: replaces each `{}` with the next argument's

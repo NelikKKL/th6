@@ -536,7 +536,11 @@ export class Gfx {
     canvas.height = h;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     ctx.drawImage(bitmap, 0, 0);
-    if (colorKey !== undefined && colorKey !== 0xffffffff) {
+    // D3DX8 treats ColorKey == 0 as "no color key" (disabled). Most .anm
+    // files (loading, front, stage backgrounds, player, ...) store 0, so
+    // keying black there wrongly punches holes in opaque textures (e.g.
+    // loading.png showed gameplay through its black areas).
+    if (colorKey !== undefined && colorKey !== 0 && colorKey !== 0xffffffff) {
       const img = ctx.getImageData(0, 0, w, h);
       const d = img.data;
       const kr = (colorKey >>> 16) & 0xff;
