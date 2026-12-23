@@ -178,52 +178,6 @@ mod wasm_api {
         }
     }
 
-    // TEMPORARY debug helpers (removed before the final build).
-    #[wasm_bindgen]
-    pub fn debug_goto_stage(stage: i32) {
-        unsafe {
-            crate::GameManager::g_GameManager.currentStage = stage;
-            crate::Supervisor::g_Supervisor.curState = crate::Supervisor::SUPERVISOR_STATE_NEXT_STAGE;
-        }
-    }
-
-    #[wasm_bindgen]
-    pub fn debug_skip_timeline(t: i32) {
-        unsafe {
-            crate::EnemyManager::g_EnemyManager.timelineTime.SetCurrent(t);
-        }
-    }
-
-    #[wasm_bindgen]
-    pub fn debug_state() -> String {
-        unsafe {
-            let em = &crate::EnemyManager::g_EnemyManager;
-            let mut s = format!(
-                "stage={} tl={} bossPresent={} guiLife={} sec={} ",
-                crate::GameManager::g_GameManager.currentStage,
-                em.timelineTime.current,
-                crate::Gui::g_Gui.bossPresent as u8,
-                crate::Gui::g_Gui.bossLifeCount,
-                crate::Gui::g_Gui.spellcardSecondsRemaining
-            );
-            for i in 0..crate::EnemyManager::MAX_ENEMY_COUNT {
-                let e = &em.enemies[i];
-                if e.flags.isSlotOccupied {
-                    s.push_str(&format!(
-                        "[{} pos=({:.0},{:.0}) vm=({:.0},{:.0}) life={} boss={} dmg={} int={} inv={} spr={} sub={} stack={} pt={} thr={} subcb={} dcall={} anmvis={}] ",
-                        i, e.position.x, e.position.y, e.primaryVm.pos.x, e.primaryVm.pos.y,
-                        e.life, e.flags.isBoss as u8, e.flags.isDamageable as u8,
-                        e.flags.isInteractable as u8, e.flags.isInvisible as u8,
-                        e.primaryVm.spriteId, e.currentContext.subId, e.stackDepth,
-                        e.phaseTimer.current, e.timerCallbackThreshold, e.timerCallbackSub,
-                        e.deathCallbackSub, e.primaryVm.flags.isVisible
-                    ));
-                }
-            }
-            s
-        }
-    }
-
 }
 
 /// Formats an `i18n` template: replaces each `{}` with the next argument's
