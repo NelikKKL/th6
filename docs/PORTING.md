@@ -87,7 +87,8 @@ web/js/main.js ──► wasm (main_init / main_frame / main_shutdown)
      │                    ├─ Chain: calc/draw цепочки (как в оригинале)
      │                    └─ host.rs ──► JS TH06Host
      ├─ gfx.js   (WebGL2: эмуляция fixed-function D3D8)
-     ├─ audio.js (WebAudio: WAV SFX, BGM с loop_start/fade, MIDI)
+     ├─ audio.js (WebAudio: WAV SFX, BGM с loop_start/fade)
+     ├─ midi*.js (таймер и устройство MIDI, GM-синтезатор в AudioWorklet)
      ├─ input.js (клавиатура/геймпад → битовая маска как DirectInput)
      └─ fs.js    (виртуальная ФС: файлы пользователя, th06.cfg, реплеи)
 ```
@@ -105,7 +106,8 @@ TH06Host)]`). На native-сборке (тесты, Playground) использу
   FVF, stream source, draw, clear, scene, present/reset, texture/surface/VB
   создание, upload, release, blit, backbuffer→texture, текст в текстуру
 - `snd_*`: инициализация, WAV-загрузка/проигрывание, BGM (loop/fade)
-- `music_*`: проигрывание музыкальных файлов (WAV/MIDI-эмуляция)
+- `midi_*`: MIDI-устройство (short/long сообщения) и периодический таймер;
+  таймер вызывает wasm-экспорт `main_midi_timer`
 
 Полные сигнатуры — в `src/host.rs`; JS-реализация — `web/js/*.js`.
 
@@ -116,8 +118,12 @@ TH06Host)]`). На native-сборке (тесты, Playground) использу
 - FVF: `XYZRHW`, `XYZ`, `DIFFUSE`, `TEX1` (2 float UV);
 - texture stage 0: `COLOROP` = `MODULATE`/`ADD`/`SELECTARG1`,
   `COLORARG1/2` = `TEXTURE`/`TFACTOR`/`DIFFUSE`, alpha-op аналогично;
+- табличный линейный туман (по W при перспективной проекции, как в D3D8),
+  flat/Gouraud shading;
+- форматы текстур `A8R8G8B8`, `X8R8G8B8`, `A4R4G4B4`, `A1R5G5B5`,
+  `X1R5G5B5`, `R5G6B5` (16-битные хранятся как 16-битные текстуры WebGL2);
 - blend: `SRCALPHA/INVSRCALPHA`, `ONE/ONE`; alpha test; Z-тест `LESSEQUAL`
-  и Z-write; линейный туман;
+  и Z-write;
 - `D3DTTFF_COUNT2` + `D3DTS_TEXTURE0` (текстурная матрица для 3D-спрайтов);
 - render targets/сурфейсы, `CopyRects`-эквивалент (blit), копирование
   backbuffer → texture, `Clear`;
@@ -393,6 +399,20 @@ SetupVertexBuffer, ReleaseVertexBuffer, Clear*}`.
   цикл атак; мидбоссы уровней 1, 3, 5, 6 и Extra также остаются на месте,
   атакуют и перемещаются (проверено через временные debug-хуки, удалены).
 
+- 2026-12-24 (туман и 16-битные текстуры): `gfx.js` эмулирует `D3DRS_FOG*`
+  и `D3DRS_SHADEMODE`, создаёт текстуры в запрошенном формате (включая
+  `force16bitColorMode`), `TextureGetLevelDesc` возвращает настоящий формат.
+  Исправлено: копия backbuffer в 32-битную текстуру падала с
+  `INVALID_OPERATION`. Отключение ключа при `ColorKey = 0` (запись выше)
+  сохранено. Проверено пиксельными тестами в headless Chromium; с данными игры
+  и WASM-сборкой не запускалось.
+
+- 2026-12-24 (MIDI): вместо подмены WAV-треками работает полный MIDI-путь:
+  `MidiOutput` тикает раз в 1 мс и шлёт short/SysEx-сообщения в синтезатор;
+  громкость, fade и петли (CC2/CC4) выполняет порт оригинального секвенсора.
+  Синтезатор проверен в Node и Chromium, загрузчик SF2 сверен с FluidSynth
+  на TimGM6mb. Rust-изменения не компилировались (нет тулчейна и сети).
+
 ## 10. Известные ограничения и отступления от оригинала
 
 - **Нет локального тулчейна**: `cargo test`/`wasm-pack` здесь не запускались;
@@ -401,19 +421,25 @@ SetupVertexBuffer, ReleaseVertexBuffer, Clear*}`.
   в GitHub Actions / локально.
 - **GDI/DirectInput/DirectSound/WinMM** заменены хостом: текст рисуется
   Canvas 2D, ввод идёт из `web/js/input.js`, звук — WebAudio, MIDI —
-  `host::music_*` (режим MIDI в браузере играет одноимённые WAV-треки);
-  соответствующие Win32-ветки в коде отсутствуют.
+  `host::midi_*`; соответствующие Win32-ветки в коде отсутствуют.
+- **MIDI**: секвенсор (`MidiOutput.rs`) повторяет оригинал, а вместо
+  системного синтезатора Windows играет `web/js/midi-synth.js`. Тембры
+  зависят от банка: `*.sf2` из папки игры или встроенный упрощённый набор.
+  Из SF2 не поддерживаются LFO и произвольные модуляторы. Нужен AudioWorklet
+  (https или localhost).
 - **`TextHelper_RenderTextToTexture`** сохраняет причудливый порядок
   параметров оригинала (`fontHeight, fontWidth`).
 - **`CopySurfaceToBackBuffer`**: в C++ две перегрузки; в Rust 5-аргументная
   осталась `CopySurfaceToBackBuffer`, 7-аргументная называется
   `CopySurfaceToBackBufferRect`.
 - **Вариативные `DrawTextToTexture*`** принимают уже отформатированную `&str`.
-- **Рендерер**: туман (`D3DRS_FOG*`) и 16-битные форматы текстур не
-  эмулируются; всё сводится к RGBA8. `MinZ..MaxZ` вьюпорта применяются через
+- **Рендерер**: туман только линейный табличный (`EXP`/`EXP2` игра не
+  использует). Back buffer и сурфейсы всегда 32-битные: порт форсирует
+  оконный режим, а там оригинал берёт формат рабочего стола. `Clear` очищает
+  весь буфер, а не только вьюпорт. `MinZ..MaxZ` вьюпорта применяются через
   `gl.depthRange`. Texture stage 0 поддерживает
   `MODULATE`/`ADD`/`SELECTARG1` и аргументы `TEXTURE`/`DIFFUSE`/`TFACTOR`.
-  `BackBufferToTexture` использует `copyTexSubImage2D` и флаг `flipSample`.
+  `BackBufferToTexture` использует `blitFramebuffer` и флаг `flipSample`.
   `XYZRHW`-вершины, как и в D3D8, обрезаются текущим вьюпортом (игровое поле
   `32,16,384x448` или весь экран `640x480` для HUD/концовок) и сдвигаются на
   +0.5 px под пиксельные центры OpenGL; блиты поверхностей от вьюпорта не

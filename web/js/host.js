@@ -7,6 +7,7 @@
 import { VirtualFS } from "./fs.js";
 import { Input } from "./input.js";
 import { AudioEngine } from "./audio.js";
+import { MidiEngine } from "./midi.js";
 import { Gfx } from "./gfx.js";
 
 const decoder = new TextDecoder();
@@ -16,6 +17,7 @@ export function createHost(canvas) {
   const fs = new VirtualFS();
   const input = new Input();
   const audio = new AudioEngine(fs);
+  const midi = new MidiEngine(audio, fs);
   const gfx = new Gfx(canvas);
 
   const readString = (ptr, len) => decoder.decode(gfx._u8(ptr, len));
@@ -24,6 +26,7 @@ export function createHost(canvas) {
     fs,
     input,
     audio,
+    midi,
     gfx,
 
     // ---- logging / time ----
@@ -173,14 +176,24 @@ export function createHost(canvas) {
     sndBgmPause(voice, pause) {
       audio.bgmPause(pause);
     },
-    musicPlay(ptr, len) {
-      return audio.musicPlay(readString(ptr, len));
+    // ---- MIDI (WinMM device and timer) ----
+    midiOpen() {
+      midi.open();
     },
-    musicStop(fadeSeconds) {
-      audio.musicStop(fadeSeconds);
+    midiClose() {
+      midi.close();
     },
-    musicFade(fadeSeconds) {
-      audio.musicFade(fadeSeconds);
+    midiShortMsg(msg) {
+      midi.shortMsg(msg);
+    },
+    midiLongMsg(ptr, len) {
+      midi.longMsg(gfx._u8(ptr, len).slice());
+    },
+    midiTimerStart(periodMs) {
+      midi.timerStart(periodMs);
+    },
+    midiTimerStop() {
+      midi.timerStop();
     },
   };
 

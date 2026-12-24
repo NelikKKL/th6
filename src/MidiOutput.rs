@@ -1,10 +1,9 @@
 ﻿//! Port of `MidiOutput.hpp` + `MidiOutput.cpp` with `MidiSub.hpp` merged in.
 //!
 //! The original parses Standard MIDI Files and feeds short/long MIDI messages
-//! to the WinMM MIDI mapper. On the web host playback is delegated to
-//! `host::music_play` / `host::music_stop` / `host::music_fade` (see
-//! `web/js/audio.js`); the SMF parser, track state machine, loop markers and
-//! fade bookkeeping are ported in full and remain available for fidelity.
+//! to the WinMM MIDI mapper. On the web the sequencer is the same; the device
+//! and the 1 ms multimedia timer are `host::midi_*` (`web/js/midi.js`), and
+//! `web/js/midi-synth.js` takes the place of the mapper's synthesizer.
 
 #![allow(non_snake_case, non_upper_case_globals, dead_code, unused_variables)]
 
@@ -205,9 +204,7 @@ impl MidiTimer {
 
     pub unsafe fn StopTimer(&mut self) -> i32 {
         if self.timerId != 0 {
-            // TODO: WinMM timeKillEvent; the web host drives music playback
-            // itself and does not call OnTimerElapsed periodically.
-            self.timerId = 0;
+            host::midi_timer_stop();
         }
         self.timerId = 0;
         1
@@ -220,10 +217,9 @@ impl MidiTimer {
         _data: usize,
     ) -> u32 {
         self.StopTimer();
-        // TODO: WinMM timeSetEvent / periodic MidiTimer_DefaultTimerCallback.
-        // On the web, host::music_play() plays the MIDI file (or the host
-        // synthesizer) and fade is delegated to host::music_fade().
-        let _ = delay;
+        // The host has a single periodic timer and calls it back through
+        // `MidiTimer_HostElapsed`, so `_cb` / `_data` are not needed.
+        host::midi_timer_start(delay);
         self.timerId = 1;
         self.timerId
     }
@@ -247,6 +243,16 @@ pub unsafe extern "system" fn MidiTimer_DefaultTimerCallback(
     let timer = dwUser as *mut MidiTimer;
     if !timer.is_null() {
         (*timer).OnTimerElapsed();
+    }
+}
+
+/// Host side of the timer (`lib.rs::main_midi_timer`). The original reaches
+/// `MidiOutput::OnTimerElapsed` through a virtual call from the callback above;
+/// the only timer that is ever started belongs to `g_Supervisor.midiOutput`.
+pub unsafe fn MidiTimer_HostElapsed() {
+    let output = g_Supervisor.midiOutput;
+    if !output.is_null() && (*output).timer.timerId != 0 {
+        (*output).OnTimerElapsed();
     }
 }
 
@@ -276,8 +282,8 @@ impl MidiDevice {
             }
         }
         self.deviceId = uDeviceId;
-        // TODO: WinMM midiOutOpen. The host plays MIDI through music_play();
-        // the device handle is only a non-zero "opened" marker.
+        host::midi_open();
+        // There is one host device; the handle only marks it as opened.
         self.handle = 1;
         // NOTE: the original returns `midiOutOpen(...) != MMSYSERR_NOERROR`,
         // i.e. FALSE on success. Kept verbatim.
@@ -288,25 +294,29 @@ impl MidiDevice {
         if self.handle == 0 {
             return ZUN_ERROR;
         }
-        // TODO: midiOutReset / midiOutClose; host::music_stop covers playback.
+        host::midi_close(); // midiOutReset + midiOutClose
         self.handle = 0;
         ZUN_SUCCESS
     }
 
-    pub unsafe fn SendLongMsg(&mut self, _pmh: *mut MIDIHDR) -> BOOL {
+    pub unsafe fn SendLongMsg(&mut self, pmh: *mut MIDIHDR) -> BOOL {
         if self.handle == 0 {
             return FALSE;
         }
-        // TODO: midiOutPrepareHeader / midiOutLongMsg (SysEx). The host API
-        // has no SysEx output; playback is fully delegated to music_play().
+        if !pmh.is_null() && !(*pmh).lpData.is_null() {
+            host::midi_long_msg(core::slice::from_raw_parts(
+                (*pmh).lpData,
+                (*pmh).dwBufferLength as usize,
+            ));
+        }
         FALSE
     }
 
-    pub unsafe fn SendShortMsg(&mut self, _msg: u32) -> BOOL {
+    pub unsafe fn SendShortMsg(&mut self, msg: u32) -> BOOL {
         if self.handle == 0 {
             return FALSE;
         }
-        // TODO: midiOutShortMsg. The host API has no per-note MIDI output.
+        host::midi_short_msg(msg);
         FALSE
     }
 
@@ -380,9 +390,8 @@ fn tempo_to_ms(msSince: u64, divisions: i32, tempo: i32) -> u64 {
 }
 
 /// Reads a file through the host filesystem into a `ZUN_ALLOC` buffer.
-/// `.mid` files are not external on the web: the original game stores them in
-/// `KOUMAKYO_MD.dat`, so fall back to the PBG3 archives when the host FS has no
-/// such file (the host then plays the same-named WAV track).
+/// The original reads MIDI files from the PBG3 archives (`KOUMAKYO_MD.dat`).
+/// A loose file in the host FS takes precedence.
 unsafe fn ReadHostFileZun(path: &str) -> *mut u8 {
     let handle = host::fs_open(path);
     if handle == 0 {
@@ -435,9 +444,6 @@ pub struct MidiOutput {
 
     // Web additions.
     pub timer: MidiTimer,
-    pub midiFilePaths: [Option<String>; MAX_MIDI_FILES],
-    pub currentMidiPath: Option<String>,
-    pub hostVoice: u32,
 }
 
 impl MidiOutput {
@@ -469,9 +475,6 @@ impl MidiOutput {
             loopMsSinceLastTempoEvent: 0,
             loopMsOfLastTempoEvent: 0,
             timer: MidiTimer::new(),
-            midiFilePaths: core::array::from_fn(|_| None),
-            currentMidiPath: None,
-            hostVoice: 0,
         }
     }
 
@@ -504,7 +507,6 @@ impl MidiOutput {
             g_GameErrorContext.Log(&crate::th_fmt!(TH_ERR_MIDI_FAILED_TO_READ_FILE, path));
             return ZUN_ERROR;
         }
-        self.midiFilePaths[idx as usize] = Some(path.to_string());
         ZUN_SUCCESS
     }
 
@@ -539,12 +541,6 @@ impl MidiOutput {
         if currentCursor.is_null() {
             crate::DebugPrint::DebugPrint(TH_ERR_MIDI_NOT_LOADED);
             return ZUN_ERROR;
-        }
-
-        if fileIdx >= 0 && (fileIdx as usize) < MAX_MIDI_FILES {
-            self.currentMidiPath = self.midiFilePaths[fileIdx as usize].clone();
-        } else {
-            self.currentMidiPath = None;
         }
 
         // Read midi header chunk.
@@ -621,12 +617,6 @@ impl MidiOutput {
         self.PlayTracks();
         self.midiOutDev.OpenDevice(MIDI_MAPPER);
         self.StartTimer(1, None, 0);
-
-        // Web: hand the file to the host audio backend. The host plays/loops
-        // the SMF (or renders it to WAV) and reports a voice handle.
-        if let Some(path) = self.currentMidiPath.clone() {
-            self.hostVoice = host::music_play(&path);
-        }
         ZUN_SUCCESS
     }
 
@@ -643,8 +633,6 @@ impl MidiOutput {
             }
             self.StopTimer();
             self.midiOutDev.Close();
-            host::music_stop(0.0);
-            self.hostVoice = 0;
             ZUN_SUCCESS
         }
     }
@@ -668,7 +656,7 @@ impl MidiOutput {
         if !found {
             return ZUN_ERROR;
         }
-        // TODO: midiOutUnprepareHeader; host owns the actual playback buffers.
+        // midiOutUnprepareHeader has no counterpart: the host copies SysEx data.
         ZUN_FREE((*pmh).lpData);
         ZUN_FREE(pmh as *mut u8);
         ZUN_SUCCESS
@@ -680,11 +668,9 @@ impl MidiOutput {
         self.fadeOutTimer = 0;
         self.unk2dc = 0;
         self.isFadingOut = TRUE;
-
-        // Web: host fades the active music stream in real time (seconds).
+        // `OnTimerElapsed` performs the fade with CC7 messages.
         // (The original C++ returned u32 = 0; the existing Rust API contract
         // declares `()`, which callers rely on.)
-        host::music_fade(fadeOutMs / 1000.0);
     }
 
     pub unsafe fn OnTimerElapsed(&mut self) {
@@ -772,6 +758,9 @@ impl MidiOutput {
                         if cursorIdx < MAX_MIDI_FILES {
                             self.midiHeaders[cursorIdx] = core::ptr::null_mut();
                         }
+                    } else {
+                        // MM_MOM_DONE: the host has already taken its copy.
+                        self.UnprepareHeader(midiHdr);
                     }
                     self.midiHeadersCursor += 1;
                     self.midiHeadersCursor %= MAX_MIDI_FILES as i32;
@@ -957,10 +946,6 @@ impl Drop for MidiOutput {
             self.ClearTracks();
             for i in 0..MAX_MIDI_FILES {
                 self.ReleaseFileData(i as u32);
-            }
-            if self.hostVoice != 0 {
-                host::music_stop(0.0);
-                self.hostVoice = 0;
             }
         }
     }

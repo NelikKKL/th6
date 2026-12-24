@@ -4,13 +4,15 @@
 
 ```
 web/
-  index.html          страница: canvas 640x480, выбор папки с данными, оверлей
-  css/style.css       оформление
+  index.html          страница: кадр игры и кнопка выбора папки (стили внутри)
   js/main.js          загрузка WASM, выбор данных, цикл requestAnimationFrame
   js/host.js          объект TH06Host (импортируется из src/host.rs)
   js/fs.js            виртуальная ФС + localStorage для th06.cfg/реплеев
   js/input.js         клавиатура/геймпад -> битовая маска кнопок
   js/audio.js         WebAudio: WAV-эффекты, BGM с loopStart и fade
+  js/midi.js          MIDI-таймер и устройство (host::midi_*)
+  js/midi-synth.js    GM-синтезатор (AudioWorklet)
+  js/midi-bank.js     банк инструментов: SoundFont .sf2 или встроенный
   js/gfx.js           WebGL2-эмуляция подмножества Direct3D 8
   pkg/                результат `wasm-pack build --target web --out-dir web/pkg`
   gamedata/           пользовательские данные игры (в git не попадают)
@@ -45,7 +47,7 @@ python -m http.server 8000
    `KOUMAKYO_TL.dat`, `KOUMAKYO_CM.dat`, `KOUMAKYO_ED.dat` и папка `bgm/` с
    `th06_*.wav`). Японские имена `紅魔郷*.dat` тоже подходят.
 2. Файлы читаются локально, в память браузера; ничего не отправляется в сеть.
-3. Игра запускается в том же окне. Настройки (`th06.cfg`) и реплеи
+3. Игра запускается в том же окне (двойной клик по кадру — полный экран). Настройки (`th06.cfg`) и реплеи
    сохраняются в `localStorage`.
 
 ## Управление
@@ -68,6 +70,7 @@ python -m http.server 8000
 `js/gfx.js` реализует только то подмножество D3D8, которое использует игра:
 
 - FVF `XYZRHW` и `XYZ` с `DIFFUSE` и `TEX1`;
+- линейный туман, flat/Gouraud shading, 16-битные форматы текстур;
 - texture stage 0: `MODULATE`, `ADD`, `SELECTARG1`; аргументы `TEXTURE`,
   `TFACTOR`, `DIFFUSE`; alpha-op `MODULATE`/`SELECTARG1`;
 - blend `SRCALPHA/INVSRCALPHA`, `ONE/ONE`, alpha-test (через `discard`);
@@ -76,5 +79,4 @@ python -m http.server 8000
 - render targets / surfaces, blit, backbuffer→texture, текст в текстуру
   (Canvas 2D вместо GDI).
 
-Туман (`D3DRS_FOG*`) и 16-битные форматы текстур пока не эмулируются —
-цветовые режимы сведены к RGBA8.
+Back buffer и сурфейсы всегда 32-битные.

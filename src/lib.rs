@@ -167,6 +167,12 @@ mod wasm_api {
         unsafe { crate::main::GameMain_Shutdown() }
     }
 
+    /// Multimedia-timer callback, run by the host while the MIDI timer is active.
+    #[wasm_bindgen]
+    pub fn main_midi_timer() {
+        unsafe { crate::MidiOutput::MidiTimer_HostElapsed() }
+    }
+
     /// Frame time in seconds measured by the host (`performance.now()` delta).
     /// The Rust side uses the host clock (`host::time_ms`) for original pacing.
     #[wasm_bindgen]

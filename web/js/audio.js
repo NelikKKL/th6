@@ -1,4 +1,4 @@
-// WebAudio backend for host::snd_* / host::music_*.
+// WebAudio backend for host::snd_*. MIDI music is in midi.js.
 //
 // WAV effects and BGM tracks come from the virtual filesystem as raw bytes.
 // The original passes a loop start offset (samples, read from a .pos file) to
@@ -187,28 +187,5 @@ export class AudioEngine {
     } catch {
       /* ignore */
     }
-  }
-
-  /** host::music_play(path) */
-  musicPlay(path) {
-    // There is no MIDI synthesizer in the browser: prefer the same-named WAV
-    // when the game asks for a .mid file.
-    let bytes = null;
-    if (/\.mid$/i.test(path)) {
-      bytes = this.fs.read(path.replace(/\.mid$/i, ".wav"));
-    }
-    if (!bytes) bytes = this.fs.read(path);
-    if (!bytes) return 0;
-    const id = this.wavLoad(bytes);
-    this.bgmPlay(id, 0);
-    return id;
-  }
-
-  musicStop(fadeSeconds = 0) {
-    this.bgmStop(null, fadeSeconds);
-  }
-
-  musicFade(fadeSeconds) {
-    if (this.bgm) this.bgmStop(null, fadeSeconds);
   }
 }

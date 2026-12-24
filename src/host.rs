@@ -128,12 +128,18 @@ mod raw {
         pub fn snd_bgm_stop(voice: u32, fade_seconds: f32);
         #[wasm_bindgen(js_namespace = TH06Host, js_name = sndBgmPause)]
         pub fn snd_bgm_pause(voice: u32, pause: i32);
-        #[wasm_bindgen(js_namespace = TH06Host, js_name = musicPlay)]
-        pub fn music_play(ptr: *const u8, len: usize) -> u32;
-        #[wasm_bindgen(js_namespace = TH06Host, js_name = musicStop)]
-        pub fn music_stop(fade_seconds: f32);
-        #[wasm_bindgen(js_namespace = TH06Host, js_name = musicFade)]
-        pub fn music_fade(fade_seconds: f32);
+        #[wasm_bindgen(js_namespace = TH06Host, js_name = midiOpen)]
+        pub fn midi_open();
+        #[wasm_bindgen(js_namespace = TH06Host, js_name = midiClose)]
+        pub fn midi_close();
+        #[wasm_bindgen(js_namespace = TH06Host, js_name = midiShortMsg)]
+        pub fn midi_short_msg(msg: u32);
+        #[wasm_bindgen(js_namespace = TH06Host, js_name = midiLongMsg)]
+        pub fn midi_long_msg(ptr: *const u8, len: usize);
+        #[wasm_bindgen(js_namespace = TH06Host, js_name = midiTimerStart)]
+        pub fn midi_timer_start(period_ms: u32);
+        #[wasm_bindgen(js_namespace = TH06Host, js_name = midiTimerStop)]
+        pub fn midi_timer_stop();
     }
 }
 
@@ -651,25 +657,51 @@ pub fn snd_bgm_pause(voice: u32, pause: i32) {
     raw::snd_bgm_pause(voice, pause);
 }
 
-/// Plays a music file (MIDI / WAV / user supplied audio) by path.
-pub fn music_play(path: &str) -> u32 {
+// ---- MIDI output (WinMM midiOut* and the multimedia timer) ----
+
+/// `midiOutOpen`.
+pub fn midi_open() {
     #[cfg(target_arch = "wasm32")]
-    {
-        unsafe { raw::music_play(path.as_ptr(), path.len()) }
-    }
+    raw::midi_open();
+}
+
+/// `midiOutReset` followed by `midiOutClose`.
+pub fn midi_close() {
+    #[cfg(target_arch = "wasm32")]
+    raw::midi_close();
+}
+
+/// `midiOutShortMsg`: status | data1 << 8 | data2 << 16.
+pub fn midi_short_msg(msg: u32) {
+    #[cfg(target_arch = "wasm32")]
+    raw::midi_short_msg(msg);
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let _ = path;
-        0
+        let _ = msg;
     }
 }
 
-pub fn music_stop(fade_seconds: f32) {
+/// `midiOutLongMsg` (SysEx). The host copies the bytes before returning.
+pub fn midi_long_msg(data: &[u8]) {
     #[cfg(target_arch = "wasm32")]
-    raw::music_stop(fade_seconds);
+    raw::midi_long_msg(data.as_ptr(), data.len());
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = data;
+    }
 }
 
-pub fn music_fade(fade_seconds: f32) {
+/// Starts the periodic timer: the host calls `main_midi_timer` once per period.
+pub fn midi_timer_start(period_ms: u32) {
     #[cfg(target_arch = "wasm32")]
-    raw::music_fade(fade_seconds);
+    raw::midi_timer_start(period_ms);
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = period_ms;
+    }
+}
+
+pub fn midi_timer_stop() {
+    #[cfg(target_arch = "wasm32")]
+    raw::midi_timer_stop();
 }

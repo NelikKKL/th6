@@ -4,59 +4,20 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Touhou 6 — Web port</title>
-  <link rel="stylesheet" href="css/style.css" />
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: #000; color: #aaa; font: 13px system-ui, sans-serif; }
+    canvas { width: min(100vw, 768px, (100vh - 60px) * 4 / 3); aspect-ratio: 4 / 3; outline: 1px solid #333; image-rendering: pixelated; }
+    button { font: inherit; color: #ddd; background: none; border: 1px solid #555; border-radius: 4px; padding: 4px 12px; cursor: pointer; }
+    button:hover { border-color: #aaa; }
+    #status { margin: 0; max-width: 640px; padding: 0 8px; text-align: center; white-space: pre-wrap; }
+    #status.bad { color: #f88; }
+  </style>
 </head>
 <body>
-  <div id="app">
-    <header>
-      <h1>東方紅魔郷 <span>the Embodiment of Scarlet Devil</span></h1>
-      <p class="subtitle">Rust + WebAssembly порт (1.02h)</p>
-    </header>
-
-    <div id="stage">
-      <canvas id="game" width="640" height="480"></canvas>
-
-      <div id="overlay" class="visible">
-        <div class="panel">
-          <h2>Загрузка данных игры</h2>
-          <p>
-            Выберите папку с файлами игры (в ней должны быть
-            <code>KOUMAKYO_IN.dat</code>, <code>KOUMAKYO_MD.dat</code>,
-            <code>KOUMAKYO_ST.dat</code> и остальные <code>KOUMAKYO_*.dat</code>,
-            а также папка <code>bgm/</code> с <code>th06_*.wav</code>).
-            Файлы читаются локально в браузере и никуда не отправляются.
-            Японские имена <code>紅魔郷*.dat</code> тоже подходят.
-          </p>
-          <label class="file-button">
-            <input id="data-input" type="file" webkitdirectory multiple />
-            Выбрать папку игры
-          </label>
-          <p id="data-status" class="status"></p>
-          <hr />
-          <h3>Управление</h3>
-          <ul class="keys">
-            <li><b>Стрелки / NumPad</b> — движение</li>
-            <li><b>Z</b> — выстрел / подтвердить</li>
-            <li><b>X</b> — бомба / отмена</li>
-            <li><b>Shift</b> — фокус</li>
-            <li><b>Esc</b> — меню / пауза</li>
-            <li><b>Ctrl</b> — пропуск диалогов</li>
-            <li><b>Enter</b>, <b>Q</b>, <b>S</b>, <b>Home</b> — как в оригинале</li>
-          </ul>
-          <p class="hint">Геймпад: A — выстрел, B — бомба, RT/LT — фокус, Start — меню.</p>
-        </div>
-      </div>
-
-      <div id="error" class="panel error hidden"></div>
-    </div>
-
-    <footer>
-      <span id="fps"></span>
-      <button id="restart" type="button">Перезапустить</button>
-      <button id="fullscreen" type="button">Полный экран</button>
-    </footer>
-  </div>
-
+  <canvas id="game" width="640" height="480"></canvas>
+  <button id="load" type="button" title="Корневая папка игры с файлами KOUMAKYO_*.dat" hidden>Выбрать папку игры</button>
+  <input id="data-input" type="file" webkitdirectory multiple hidden />
+  <p id="status" role="status"></p>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

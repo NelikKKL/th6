@@ -20,6 +20,12 @@ const D3DPT_TRIANGLESTRIP = 5;
 const D3DPT_TRIANGLEFAN = 6;
 
 const D3DRS_ZENABLE = 7;
+const D3DRS_SHADEMODE = 9;
+const D3DRS_FOGENABLE = 28;
+const D3DRS_FOGCOLOR = 34;
+const D3DRS_FOGTABLEMODE = 35;
+const D3DRS_FOGSTART = 36;
+const D3DRS_FOGEND = 37;
 const D3DRS_ZWRITEENABLE = 14;
 const D3DRS_ALPHATESTENABLE = 15;
 const D3DRS_SRCBLEND = 19;
@@ -63,11 +69,22 @@ const D3DTS_PROJECTION = 3;
 const D3DTS_TEXTURE0 = 16;
 const D3DTS_WORLD = 256;
 
+const D3DSHADE_FLAT = 1;
+const D3DFOG_LINEAR = 3;
+
+const D3DFMT_R8G8B8 = 20;
+const D3DFMT_A8R8G8B8 = 21;
+const D3DFMT_X8R8G8B8 = 22;
+const D3DFMT_R5G6B5 = 23;
+const D3DFMT_X1R5G5B5 = 24;
+const D3DFMT_A1R5G5B5 = 25;
+const D3DFMT_A4R4G4B4 = 26;
+
 const D3DCLEAR_TARGET = 0x1;
 const D3DCLEAR_ZBUFFER = 0x2;
 
 const VERTEX_SHADER = `#version 300 es
-layout(location = 0) in vec3 aPos;
+layout(location = 0) in vec4 aPos; // w = rhw for XYZRHW vertices
 layout(location = 1) in vec2 aUV;
 layout(location = 2) in vec4 aDiffuse;
 
@@ -77,9 +94,11 @@ uniform mat4 uTexMat;
 uniform int uUseTexMat;
 uniform int uYFlip;
 uniform vec4 uViewport;
+uniform int uFogUseW;
 
 out vec2 vUV;
 out vec4 vDiffuse;
+out highp float vFogDist;
 
 void main() {
     vUV = aUV;
@@ -103,8 +122,10 @@ void main() {
             1.0 - ((aPos.y + 0.5 - uViewport.y) / uViewport.w) * 2.0
         );
         p = vec4(ndc, aPos.z * 2.0 - 1.0, 1.0);
+        vFogDist = uFogUseW == 1 ? 1.0 / max(aPos.w, 1e-6) : aPos.z;
     } else {
-        p = uMVP * vec4(aPos, 1.0);
+        p = uMVP * vec4(aPos.xyz, 1.0);
+        vFogDist = uFogUseW == 1 ? p.w : p.z / p.w;
         p.z = p.z * 2.0 - p.w;
     }
     if (uYFlip == 1) {
@@ -119,6 +140,11 @@ precision mediump float;
 
 in vec2 vUV;
 in vec4 vDiffuse;
+in highp float vFogDist;
+
+uniform int uFog;
+uniform vec3 uFogColor;
+uniform highp vec2 uFogRange; // FOGSTART, FOGEND
 
 uniform sampler2D uTex;
 uniform int uHasTexture;
@@ -138,7 +164,7 @@ out vec4 fragColor;
 vec4 getArg(int arg, vec4 tex, vec4 diffuse, vec4 tf) {
     int sel = arg & 0xf;
     vec4 v;
-    if (sel == 0) {
+    if (sel == 0 || sel == 1) { // DIFFUSE; CURRENT is DIFFUSE on stage 0
         v = diffuse;
     } else if (sel == 2) {
         v = tex;
@@ -187,6 +213,13 @@ void main() {
         a = a1.a * a2.a;
     }
     if (uAlphaTest == 1 && a < uAlphaRef) discard;
+    // D3D8 linear table fog: blends RGB only, before the frame buffer blend.
+    if (uFog == 1) {
+        highp float f = uFogRange.y > uFogRange.x
+            ? clamp((uFogRange.y - vFogDist) / (uFogRange.y - uFogRange.x), 0.0, 1.0)
+            : step(vFogDist, uFogRange.y);
+        rgb = mix(uFogColor, rgb, f);
+    }
     fragColor = vec4(rgb, a);
 }`;
 
@@ -241,6 +274,44 @@ function colorToRGBA(c) {
   const g = ((c >>> 8) & 0xff) / 255;
   const b = (c & 0xff) / 255;
   return [r, g, b, a];
+}
+
+const floatScratch = new DataView(new ArrayBuffer(4));
+/** D3D passes FOGSTART / FOGEND as the raw bits of a float. */
+function floatFromBits(u) {
+  floatScratch.setUint32(0, u >>> 0);
+  return floatScratch.getFloat32(0);
+}
+
+const is16Bit = (f) => f >= D3DFMT_R5G6B5 && f <= D3DFMT_A4R4G4B4;
+
+/** The format D3DX would really create for a requested one. */
+function textureFormat(f) {
+  if (is16Bit(f) || f === D3DFMT_X8R8G8B8) return f;
+  return f === D3DFMT_R8G8B8 ? D3DFMT_X8R8G8B8 : D3DFMT_A8R8G8B8;
+}
+
+/** Round an 8-bit channel to `max` + 1 levels. */
+const quant = (v, max) => ((v * max + 127) / 255) | 0;
+
+/** RGBA8 bytes -> packed 16-bit texels in the matching WebGL2 layout. */
+function pack16(rgba, format) {
+  const out = new Uint16Array(rgba.length >> 2);
+  for (let i = 0, j = 0; j < out.length; i += 4, j++) {
+    const r = rgba[i];
+    const g = rgba[i + 1];
+    const b = rgba[i + 2];
+    const a = rgba[i + 3];
+    if (format === D3DFMT_A4R4G4B4) {
+      out[j] = (quant(r, 15) << 12) | (quant(g, 15) << 8) | (quant(b, 15) << 4) | quant(a, 15);
+    } else if (format === D3DFMT_R5G6B5) {
+      out[j] = (quant(r, 31) << 11) | (quant(g, 63) << 5) | quant(b, 31);
+    } else {
+      const a1 = format === D3DFMT_X1R5G5B5 ? 1 : quant(a, 1);
+      out[j] = (quant(r, 31) << 11) | (quant(g, 31) << 6) | (quant(b, 31) << 1) | a1;
+    }
+  }
+  return out;
 }
 
 function colorToCss(c) {
@@ -424,6 +495,10 @@ export class Gfx {
       alphaTest: u("uAlphaTest"),
       alphaRef: u("uAlphaRef"),
       flipV: u("uFlipV"),
+      fog: u("uFog"),
+      fogColor: u("uFogColor"),
+      fogRange: u("uFogRange"),
+      fogUseW: u("uFogUseW"),
     };
 
     this.blitProg = this._program(BLIT_VERTEX_SHADER, BLIT_FRAGMENT_SHADER);
@@ -463,13 +538,44 @@ export class Gfx {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); // odd-width 16-bit rows
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.depthRange(0, 1);
   }
 
   // -- resources -----------------------------------------------------------
 
-  _newTexture(w, h) {
+  _glFormat(format) {
+    const gl = this.gl;
+    switch (format) {
+      case D3DFMT_A4R4G4B4:
+        return [gl.RGBA4, gl.RGBA, gl.UNSIGNED_SHORT_4_4_4_4];
+      case D3DFMT_A1R5G5B5:
+      case D3DFMT_X1R5G5B5:
+        return [gl.RGB5_A1, gl.RGBA, gl.UNSIGNED_SHORT_5_5_5_1];
+      case D3DFMT_R5G6B5:
+        return [gl.RGB565, gl.RGB, gl.UNSIGNED_SHORT_5_6_5];
+      default:
+        return [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE];
+    }
+  }
+
+  /** (Re)specify the whole texture from RGBA8 bytes, or clear it when null. */
+  _texImage(rec, rgba) {
+    const gl = this.gl;
+    const [internal, format, type] = this._glFormat(rec.format);
+    let data = rgba;
+    if (rgba && is16Bit(rec.format)) {
+      data = pack16(rgba, rec.format);
+    } else if (rgba && rec.format === D3DFMT_X8R8G8B8) {
+      data = rgba.slice();
+      for (let i = 3; i < data.length; i += 4) data[i] = 255;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, rec.tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, rec.width, rec.height, 0, format, type, data);
+  }
+
+  _newTexture(w, h, format = D3DFMT_A8R8G8B8) {
     const gl = this.gl;
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -477,19 +583,20 @@ export class Gfx {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, Math.max(1, w), Math.max(1, h), 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    const rec = { tex, format, width: Math.max(1, w), height: Math.max(1, h), flipSample: false, ready: true };
+    this._texImage(rec, null);
     gl.bindTexture(gl.TEXTURE_2D, null);
-    return { tex, width: Math.max(1, w), height: Math.max(1, h), flipSample: false, ready: true };
+    return rec;
   }
 
-  createTexture(w, h) {
+  createTexture(w, h, _levels, format) {
     const id = this.nextId++;
-    this.textures.set(id, this._newTexture(w, h));
+    this.textures.set(id, this._newTexture(w, h, textureFormat(format)));
     return id;
   }
 
-  createTextureFromImage(ptr, size, _format, colorKey) {
-    const id = this.createTexture(1, 1);
+  createTextureFromImage(ptr, size, format, colorKey) {
+    const id = this.createTexture(1, 1, 1, format);
     const rec = this.textures.get(id);
     const bytes = this._u8(ptr, size).slice();
     this._decodeInto(rec, bytes, colorKey);
@@ -536,27 +643,28 @@ export class Gfx {
     canvas.height = h;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     ctx.drawImage(bitmap, 0, 0);
+    const img = ctx.getImageData(0, 0, w, h);
     // D3DX8 treats ColorKey == 0 as "no color key" (disabled). Most .anm
     // files (loading, front, stage backgrounds, player, ...) store 0, so
     // keying black there wrongly punches holes in opaque textures (e.g.
-    // loading.png showed gameplay through its black areas).
-    if (colorKey !== undefined && colorKey !== 0 && colorKey !== 0xffffffff) {
-      const img = ctx.getImageData(0, 0, w, h);
+    // loading.png showed gameplay through its black areas). Otherwise the full
+    // ARGB value is replaced with transparent black.
+    if (colorKey >>> 0 !== 0) {
       const d = img.data;
+      const ka = (colorKey >>> 24) & 0xff;
       const kr = (colorKey >>> 16) & 0xff;
       const kg = (colorKey >>> 8) & 0xff;
       const kb = colorKey & 0xff;
       for (let i = 0; i < d.length; i += 4) {
-        if (d[i] === kr && d[i + 1] === kg && d[i + 2] === kb) d[i + 3] = 0;
+        if (d[i] === kr && d[i + 1] === kg && d[i + 2] === kb && d[i + 3] === ka) {
+          d[i] = d[i + 1] = d[i + 2] = d[i + 3] = 0;
+        }
       }
-      ctx.putImageData(img, 0, 0);
     }
-    gl.bindTexture(gl.TEXTURE_2D, rec.tex);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
-    rec.baseCanvas = canvas;
+    rec.pixels = img; // kept for LoadTextureAlphaChannel
     rec.width = w;
     rec.height = h;
+    this._texImage(rec, img.data);
     if (bitmap.close) bitmap.close();
   }
 
@@ -570,7 +678,7 @@ export class Gfx {
         if (bitmap.close) bitmap.close();
         return;
       }
-      if (!rec.baseCanvas) {
+      if (!rec.pixels) {
         // The base image is still decoding; apply the alpha once it is uploaded.
         rec.pendingAlpha = { bitmap, colorKey };
         return;
@@ -585,15 +693,13 @@ export class Gfx {
       if (bitmap.close) bitmap.close();
       return;
     }
-    const base = rec.baseCanvas;
-    if (!base) {
+    const img = rec.pixels;
+    if (!img) {
       if (bitmap.close) bitmap.close();
       return;
     }
-    const w = base.width;
-    const h = base.height;
-    const bctx = base.getContext("2d", { willReadFrequently: true });
-    const img = bctx.getImageData(0, 0, w, h);
+    const w = img.width;
+    const h = img.height;
     const dst = img.data;
 
     const srcCanvas = document.createElement("canvas");
@@ -603,23 +709,18 @@ export class Gfx {
     sctx.drawImage(bitmap, 0, 0);
     const src = sctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
 
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
+    for (let y = 0; y < Math.min(h, bitmap.height); y++) {
+      for (let x = 0; x < Math.min(w, bitmap.width); x++) {
         const si = (y * bitmap.width + x) * 4;
-        if (si < 0 || si + 3 >= src.length) continue;
-        // Original copies the source's blue channel into the alpha channel for
-        // every pixel (no color-key skip in LoadTextureAlphaChannel).
-        dst[(y * w + x) * 4 + 3] = src[si + 2];
+        // The original copies the source's blue channel into alpha. The source
+        // texture has the destination's format, so A1R5G5B5 takes the top bit
+        // of the 5-bit blue (`b >> 4`); 4-bit rounding happens in pack16.
+        let a = src[si + 2];
+        if (rec.format === D3DFMT_A1R5G5B5) a = quant(a, 31) >> 4 ? 255 : 0;
+        dst[(y * w + x) * 4 + 3] = a;
       }
     }
-    bctx.putImageData(img, 0, 0);
-
-    const gl = this.gl;
-    gl.bindTexture(gl.TEXTURE_2D, rec.tex);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, base);
-    rec.width = w;
-    rec.height = h;
+    this._texImage(rec, dst);
     if (bitmap.close) bitmap.close();
   }
 
@@ -723,6 +824,7 @@ export class Gfx {
     if (tex) {
       tex.released = true;
       gl.deleteTexture(tex.tex);
+      if (tex.copyFbo) gl.deleteFramebuffer(tex.copyFbo);
       this.textures.delete(id);
       return;
     }
@@ -748,7 +850,7 @@ export class Gfx {
     const h = rec ? rec.height : 0;
     if (wPtr) this._i32(wPtr, w);
     if (hPtr) this._i32(hPtr, h);
-    if (fPtr) this._u32(fPtr, 21); // D3DFMT_A8R8G8B8
+    if (fPtr) this._u32(fPtr, rec ? rec.format : D3DFMT_A8R8G8B8);
   }
 
   // -- state ---------------------------------------------------------------
@@ -860,6 +962,18 @@ export class Gfx {
     const mvp = matMul(matMul(world, vp), proj);
     gl.uniformMatrix4fv(u.mvp, false, mvp);
 
+    // Table fog: eye-space W when the projection is a perspective one (as D3D
+    // decides it), otherwise device Z.
+    const fogOn = !!rs.get(D3DRS_FOGENABLE) && rs.get(D3DRS_FOGTABLEMODE) === D3DFOG_LINEAR;
+    gl.uniform1i(u.fog, fogOn ? 1 : 0);
+    const wFog = proj[3] !== 0 || proj[7] !== 0 || proj[11] !== 0 || proj[15] !== 1;
+    gl.uniform1i(u.fogUseW, wFog ? 1 : 0);
+    if (fogOn) {
+      const [r, g, b] = colorToRGBA(rs.get(D3DRS_FOGCOLOR) >>> 0);
+      gl.uniform3f(u.fogColor, r, g, b);
+      gl.uniform2f(u.fogRange, floatFromBits(rs.get(D3DRS_FOGSTART)), floatFromBits(rs.get(D3DRS_FOGEND)));
+    }
+
     const texMat = this.transforms.get(D3DTS_TEXTURE0) || this.identity;
     gl.uniformMatrix4fv(u.texMat, false, texMat);
     const ttff = this.textureStageState.get(D3DTSS_TEXTURETRANSFORMFLAGS) || 0;
@@ -923,7 +1037,7 @@ export class Gfx {
   _setupAttributes(gl, layout) {
     gl.bindVertexArray(this.vao);
     gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, layout.stride, 0);
+    gl.vertexAttribPointer(0, layout.hasRHW ? 4 : 3, gl.FLOAT, false, layout.stride, 0);
     if (layout.uvOffset >= 0) {
       gl.enableVertexAttribArray(1);
       gl.vertexAttribPointer(1, 2, gl.FLOAT, false, layout.stride, layout.uvOffset);
@@ -981,11 +1095,37 @@ export class Gfx {
     this._drawBuffered(pt, start, primCount);
   }
 
+  /**
+   * D3DSHADE_FLAT: each triangle takes the color of its first vertex (vertex
+   * t+1 for fans). WebGL2 cannot pick that vertex, so expand to a list.
+   */
+  _flatShade(pt, bytes, primCount, { stride, diffuseOffset }) {
+    const out = new Uint8Array(primCount * 3 * stride);
+    for (let t = 0; t < primCount; t++) {
+      let idx = [t, t + 1, t + 2];
+      if (pt === D3DPT_TRIANGLELIST) idx = [3 * t, 3 * t + 1, 3 * t + 2];
+      else if (pt === D3DPT_TRIANGLEFAN) idx = [t + 1, t + 2, 0];
+      const first = idx[0] * stride + diffuseOffset;
+      const color = bytes.subarray(first, first + 4);
+      idx.forEach((v, k) => {
+        const at = (t * 3 + k) * stride;
+        out.set(bytes.subarray(v * stride, (v + 1) * stride), at);
+        out.set(color, at + diffuseOffset);
+      });
+    }
+    return out;
+  }
+
   drawPrimitiveUp(pt, primCount, ptr, stride) {
-    const count = this._vertexCount(pt, primCount);
+    let count = this._vertexCount(pt, primCount);
     const layout = this._layout(stride);
-    const bytes = this._u8(ptr, count * stride);
+    let bytes = this._u8(ptr, count * stride);
     const gl = this.gl;
+    if (this.renderState.get(D3DRS_SHADEMODE) === D3DSHADE_FLAT && layout.hasDiffuse && pt >= D3DPT_TRIANGLELIST) {
+      bytes = this._flatShade(pt, bytes, primCount, layout);
+      pt = D3DPT_TRIANGLELIST;
+      count = primCount * 3;
+    }
     gl.bindBuffer(gl.ARRAY_BUFFER, this.upBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.STREAM_DRAW);
     this._applyState(layout.hasDiffuse);
@@ -1089,10 +1229,18 @@ export class Gfx {
     const rec = this.textures.get(tex) || this.surfaces.get(tex);
     if (!rec) return -1;
     const gl = this.gl;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.bindTexture(gl.TEXTURE_2D, rec.tex);
     const glY = this.canvas.height - y - h;
-    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, x, glY, w, h);
+    // Not copyTexSubImage2D: the back buffer has no alpha channel, so WebGL2
+    // rejects that copy into an RGBA texture. A blit converts to any format.
+    if (!rec.copyFbo) {
+      rec.copyFbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, rec.copyFbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, rec.tex, 0);
+    }
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, rec.copyFbo);
+    gl.blitFramebuffer(x, glY, x + w, glY + h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     rec.flipSample = true;
     return 0;
   }
@@ -1156,6 +1304,12 @@ export class Gfx {
     }
     gl.bindTexture(gl.TEXTURE_2D, rec.tex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+    if (is16Bit(rec.format)) {
+      const [, format, type] = this._glFormat(rec.format);
+      const texels = pack16(ctx.getImageData(0, 0, w, h).data, rec.format);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, format, type, texels);
+    } else {
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+    }
   }
 }
