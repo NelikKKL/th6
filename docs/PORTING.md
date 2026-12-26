@@ -413,6 +413,20 @@ SetupVertexBuffer, ReleaseVertexBuffer, Clear*}`.
   Синтезатор проверен в Node и Chromium, загрузчик SF2 сверен с FluidSynth
   на TimGM6mb. Rust-изменения не компилировались (нет тулчейна и сети).
 
+- 2026-12-26 (фон 3-го уровня / жёлтые сферы): в `gfx.js` исправлена
+  глубина для `XYZRHW`-вершин. `gl.depthRange(MinZ, MaxZ)` теперь
+  применяется только к `XYZ`-вершинам (как viewport transform в D3D8), а
+  для `XYZRHW` depth range равен `[0, 1]`: их `z` — уже готовое значение
+  z-буфера (в шейдере `z*2-1`). Раньше фон 3-го уровня рисовался с
+  `MinZ=0.5, MaxZ=1.0`, и z билбордов (сферы, `AnmAutoRotate_Billboard` →
+  `Draw2DSmooth`) повторно отображался в `[0.5, 1.0]`: сферы оказывались
+  глубже стены (0.93 против 0.89) и отсекались по z-тесту, поэтому были видны
+  только кольца (`Draw3DRotated`, `XYZ`-путь). Проверено A/B на Stage 3 в
+  headless Edge (временные debug-хуки перехода к концу таймлайна фона
+  удалены). Заодно закоммичены правки пользователя: масштабирование при
+  копировании backbuffer в текстуру паузы (`blitFramebuffer` с `LINEAR`) и
+  перезапуск `main_init` при `RENDER_RESULT_EXIT_ERROR`.
+
 ## 10. Известные ограничения и отступления от оригинала
 
 - **Нет локального тулчейна**: `cargo test`/`wasm-pack` здесь не запускались;
@@ -437,7 +451,9 @@ SetupVertexBuffer, ReleaseVertexBuffer, Clear*}`.
   использует). Back buffer и сурфейсы всегда 32-битные: порт форсирует
   оконный режим, а там оригинал берёт формат рабочего стола. `Clear` очищает
   весь буфер, а не только вьюпорт. `MinZ..MaxZ` вьюпорта применяются через
-  `gl.depthRange`. Texture stage 0 поддерживает
+  `gl.depthRange` только к `XYZ`-вершинам; для `XYZRHW` (z — готовое
+  значение z-буфера в [0,1], как в D3D8) depth range принудительно [0,1].
+  Texture stage 0 поддерживает
   `MODULATE`/`ADD`/`SELECTARG1` и аргументы `TEXTURE`/`DIFFUSE`/`TFACTOR`.
   `BackBufferToTexture` использует `blitFramebuffer` и флаг `flipSample`.
   `XYZRHW`-вершины, как и в D3D8, обрезаются текущим вьюпортом (игровое поле

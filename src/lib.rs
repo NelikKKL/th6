@@ -184,43 +184,6 @@ mod wasm_api {
         }
     }
 
-    // TEMPORARY debug helper (removed before the final build).
-    #[wasm_bindgen]
-    pub fn debug_goto_stage(stage: i32) {
-        unsafe {
-            crate::GameManager::g_GameManager.currentStage = stage;
-            crate::Supervisor::g_Supervisor.curState = crate::Supervisor::SUPERVISOR_STATE_NEXT_STAGE;
-        }
-    }
-
-    // TEMPORARY debug helper (removed before the final build): jump the stage 3
-    // background timeline to the end where the sphere columns are visible.
-    #[wasm_bindgen]
-    pub fn debug_stage_finish() {
-        unsafe {
-            let stage = &mut *core::ptr::addr_of_mut!(crate::Stage::g_Stage);
-            stage.scriptTime.SetCurrent(20000);
-            stage.instructionIndex = 35;
-            stage.position = crate::dx::D3DXVECTOR3::new(0.0, -5460.0, 210.0);
-            stage.positionInterpInitial = stage.position;
-            stage.positionInterpFinal = stage.position;
-            stage.positionInterpStartTime = 0;
-            stage.positionInterpEndTime = 20000;
-            stage.skyInterpDuration = 0;
-            stage.facingInterpDuration = 0;
-            let facing = crate::dx::D3DXVECTOR3::new(0.0, 150.0, 0.9);
-            stage.facingInterpInitial = facing;
-            stage.facingInterpFinal = facing;
-            crate::GameManager::g_GameManager.stageCameraFacingDir = facing;
-            stage.sky.fogColor = 0xff30_2030;
-            stage.sky.nearPlane = 250.0;
-            stage.sky.farPlane = 700.0;
-            stage.skyInterpInitial = stage.sky;
-            stage.skyInterpFinal = stage.sky;
-            stage.skyNeedsSetup = 1;
-        }
-    }
-
 }
 
 /// Formats an `i18n` template: replaces each `{}` with the next argument's
