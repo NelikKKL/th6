@@ -63,6 +63,13 @@ function loop() {
   let rc = 0;
   try {
     rc = wasm ? wasm.main_frame() : 0;
+    // RENDER_RESULT_EXIT_ERROR is how the original asks for a restart (Options
+    // changed the color mode, screen mode or frameskip): WinMain tears down and
+    // does `goto restart`.
+    if (rc === 2) {
+      wasm.main_shutdown();
+      rc = wasm.main_init() === 0 ? 0 : -1;
+    }
   } catch (e) {
     showError(e.stack || e);
     running = false;
@@ -77,7 +84,7 @@ function loop() {
     setStatus("Игра завершена.");
     return;
   }
-  if (rc === 2 || rc === -1) {
+  if (rc === -1) {
     running = false;
     host.midi.halt();
     showError("Игра завершилась с ошибкой (код " + rc + ").");

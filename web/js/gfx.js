@@ -983,6 +983,12 @@ export class Gfx {
     gl.uniform1i(u.useTexMat, (ttff & 0xff) && !isRHW ? 1 : 0);
     gl.uniform4f(u.viewport, this.viewport.x, this.viewport.y, this.viewport.w, this.viewport.h);
     gl.viewport(this.viewport.x, this.canvas.height - this.viewport.y - this.viewport.h, this.viewport.w, this.viewport.h);
+    // D3D8 applies the viewport MinZ/MaxZ depth range only to transformed
+    // (XYZ) vertices. Pre-transformed XYZRHW vertices carry the final z-buffer
+    // value in [0, 1] directly (the shader maps it with *2-1), so WebGL's
+    // depthRange has to be [0, 1] for them; otherwise the stage background's
+    // 0.5..1.0 range pushes its 2D billboards (yellow spheres) behind the wall.
+    gl.depthRange(isRHW ? 0 : this.viewport.minZ, isRHW ? 1 : this.viewport.maxZ);
 
     // Texture binding.
     const rec = this.textures.get(this.currentTexture) || this.surfaces.get(this.currentTexture);
@@ -1239,7 +1245,10 @@ export class Gfx {
     }
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, rec.copyFbo);
-    gl.blitFramebuffer(x, glY, x + w, glY + h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    // D3DXLoadSurfaceFromSurface stretches the source rectangle over the whole
+    // destination (the pause background is the 384x448 play field squeezed
+    // into a smaller texture), so scale instead of copying 1:1.
+    gl.blitFramebuffer(x, glY, x + w, glY + h, 0, 0, rec.width, rec.height, gl.COLOR_BUFFER_BIT, gl.LINEAR);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     rec.flipSample = true;
     return 0;

@@ -184,6 +184,15 @@ mod wasm_api {
         }
     }
 
+    // TEMPORARY debug helper (removed before the final build).
+    #[wasm_bindgen]
+    pub fn debug_goto_stage(stage: i32) {
+        unsafe {
+            crate::GameManager::g_GameManager.currentStage = stage;
+            crate::Supervisor::g_Supervisor.curState = crate::Supervisor::SUPERVISOR_STATE_NEXT_STAGE;
+        }
+    }
+
 }
 
 /// Formats an `i18n` template: replaces each `{}` with the next argument's
