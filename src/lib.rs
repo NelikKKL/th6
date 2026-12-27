@@ -275,6 +275,29 @@ mod wasm_api {
         }
     }
 
+    // TEMPORARY debug helper (removed before the final build).
+    #[wasm_bindgen]
+    pub fn debug_god(on: i32) {
+        unsafe {
+            let p = &mut crate::Player::g_Player;
+            if on != 0 {
+                p.playerState = crate::Player::PLAYER_STATE_INVULNERABLE;
+                p.stateTimer.SetCurrent(1000000);
+            } else {
+                p.playerState = crate::Player::PLAYER_STATE_ALIVE;
+                p.stateTimer.SetCurrent(0);
+            }
+        }
+    }
+
+    // TEMPORARY debug helper (removed before the final build).
+    #[wasm_bindgen]
+    pub fn debug_skip_timeline(t: i32) {
+        unsafe {
+            crate::EnemyManager::g_EnemyManager.timelineTime.SetCurrent(t);
+        }
+    }
+
 }
 
 /// Formats an `i18n` template: replaces each `{}` with the next argument's
