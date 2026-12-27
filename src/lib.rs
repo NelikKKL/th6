@@ -184,6 +184,53 @@ mod wasm_api {
         }
     }
 
+    // TEMPORARY debug helper (removed before the final build).
+    #[wasm_bindgen]
+    pub fn debug_state() -> String {
+        unsafe {
+            let p = &crate::Player::g_Player;
+            let bm = &crate::BulletManager::g_BulletManager;
+            let gm = &crate::GameManager::g_GameManager;
+            let mut hist = [0i32; 6];
+            let mut sample = String::new();
+            for (i, b) in bm.bullets.iter().enumerate() {
+                let s = b.state as usize;
+                if s < 6 {
+                    hist[s] += 1;
+                }
+                if s == 5 && sample.is_empty() {
+                    sample = format!(
+                        "despawnVm(sid={} script={} curInstrNull={} time={} vis={}) pos=({:.0},{:.0})",
+                        b.despawnEffect.spriteId,
+                        b.despawnEffect.scriptId,
+                        b.despawnEffect.currentInstruction.is_null() as u8,
+                        b.despawnEffect.scriptTime.current,
+                        b.despawnEffect.flags.isVisible,
+                        b.pos.x,
+                        b.pos.y
+                    );
+                }
+            }
+            format!(
+                "lives={} deaths={} retry={} pstate={} st={} rt={} grace={} ppos=({:.0},{:.0}) bcount={} hist={:?} nextIdx={} enemies={} {}",
+                gm.livesRemaining,
+                gm.deaths,
+                gm.isInRetryMenu,
+                p.playerState,
+                p.stateTimer.current,
+                p.respawnTimer,
+                p.bulletGracePeriod,
+                p.position.x,
+                p.position.y,
+                bm.bulletCount,
+                hist,
+                bm.nextBulletIndex,
+                crate::EnemyManager::g_EnemyManager.enemyCount,
+                sample
+            )
+        }
+    }
+
 }
 
 /// Formats an `i18n` template: replaces each `{}` with the next argument's
