@@ -211,11 +211,45 @@ mod wasm_api {
                     );
                 }
             }
+            let mut es = String::new();
+            let mut shown = 0;
+            for (i, e) in crate::EnemyManager::g_EnemyManager.enemies.iter().enumerate() {
+                if !e.flags.isSlotOccupied {
+                    continue;
+                }
+                if shown < 10 {
+                    let op = if e.currentContext.currentInstr.is_null() {
+                        -1
+                    } else {
+                        (*e.currentContext.currentInstr).opCode as i32
+                    };
+                    es.push_str(&format!(
+                        "[e{} sub={} t={} op={} intv={} it={} dis={} life={} pos=({:.0},{:.0}) b=({},{},{:.1},{:.1},{})] ",
+                        i,
+                        e.currentContext.subId,
+                        e.currentContext.time.current,
+                        op,
+                        e.shootInterval,
+                        e.shootIntervalTimer.current,
+                        e.flags.shootingDisabled as u8,
+                        e.life,
+                        e.position.x,
+                        e.position.y,
+                        e.bulletProps.sprite,
+                        e.bulletProps.count1,
+                        e.bulletProps.speed1,
+                        e.bulletProps.angle1,
+                        e.bulletProps.flags
+                    ));
+                    shown += 1;
+                }
+            }
             format!(
-                "lives={} deaths={} retry={} pstate={} st={} rt={} grace={} ppos=({:.0},{:.0}) bcount={} hist={:?} nextIdx={} enemies={} {}",
+                "lives={} deaths={} retry={} diff={} pstate={} st={} rt={} grace={} ppos=({:.0},{:.0}) bcount={} hist={:?} nextIdx={} enemies={} {} {}",
                 gm.livesRemaining,
                 gm.deaths,
                 gm.isInRetryMenu,
+                gm.difficulty,
                 p.playerState,
                 p.stateTimer.current,
                 p.respawnTimer,
@@ -226,8 +260,18 @@ mod wasm_api {
                 hist,
                 bm.nextBulletIndex,
                 crate::EnemyManager::g_EnemyManager.enemyCount,
-                sample
+                sample,
+                es
             )
+        }
+    }
+
+    // TEMPORARY debug helper (removed before the final build).
+    #[wasm_bindgen]
+    pub fn debug_goto_stage(stage: i32) {
+        unsafe {
+            crate::GameManager::g_GameManager.currentStage = stage;
+            crate::Supervisor::g_Supervisor.curState = crate::Supervisor::SUPERVISOR_STATE_NEXT_STAGE;
         }
     }
 
